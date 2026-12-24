@@ -1,0 +1,16 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+
+# promptfoo output
+output/
+*.html
+results.json
+.promptfoo/
+
+# OS
+.DS_Store

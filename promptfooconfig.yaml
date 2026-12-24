@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+description: "Starter eval: summarise customer feedback"
+
+prompts:
+  - file://prompts/summarise.txt
+
+providers:
+  - id: anthropic:messages:claude-sonnet-5-6
+    config:
+      temperature: 0
+      max_tokens: 300
+
+defaultTest:
+  assert:
+    - type: latency
+      threshold: 15000
+
+tests:
+  - description: Negative feedback is flagged
+    vars:
+      feedback: "The app crashed three times today and support never replied to my ticket."
+    assert:
+      - type: icontains
+        value: negative
+      - type: llm-rubric
+        value: Mentions both the crashes and the lack of support response.
+
+  - description: Positive feedback is flagged
+    vars:
+      feedback: "Onboarding was quick and the new dashboard saves me an hour a week."
+    assert:
+      - type: icontains
+        value: positive
+      - type: javascript
+        value: output.split(/\s+/).length < 60
+
+  - description: Mixed feedback stays balanced
+    vars:
+      feedback: "Love the reports, but exporting to Excel is painfully slow."
+    assert:
+      - type: icontains-any
+        value: [mixed, neutral]
+      - type: llm-rubric
+        value: Captures both the praise for reports and the complaint about export speed.
