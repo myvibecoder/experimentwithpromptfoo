@@ -7,8 +7,12 @@ Playground for LLM evaluations using [promptfoo](https://promptfoo.dev).
 Requires Node.js 22.22+, 24.15+ or 26+ (promptfoo refuses Node 25).
 
 ```bash
-cp .env.example .env   # then add your ANTHROPIC_API_KEY
+cp .env.example .env   # then add your OPENROUTER_API_KEY
 ```
+
+The eval uses NVIDIA's open-weight Nemotron 3.5 Super model through OpenRouter's free tier
+(`openrouter:nvidia/nemotron-3.5-super-vl:free`). Free models are rate-limited, so runs can be slow
+or hit 429 errors; rerun or lower concurrency with `-j 1`.
 
 ## Run the eval
 
