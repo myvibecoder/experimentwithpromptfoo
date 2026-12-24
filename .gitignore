@@ -6,11 +6,19 @@
 # Dependencies
 node_modules/
 
+# Build and test output
+dist/
+playwright-report/
+test-results/
+
 # promptfoo output
 output/
-*.html
+/*.html
 results.json
 .promptfoo/
+
+# Local tool config (Claude Code preview servers, editor settings)
+.claude/
 
 # OS
 .DS_Store
