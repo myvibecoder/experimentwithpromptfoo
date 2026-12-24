@@ -8,7 +8,7 @@ const STATUS_SUFFIX: Record<ModelInfo['status'], string> = {
 };
 
 const STATUS_HINT: Partial<Record<ModelInfo['status'], string>> = {
-  busy: 'Rate-limited at the last check (rechecked every 2 minutes). You can still try it.',
+  busy: 'Rate-limited on its last run. You can still try it; this clears after 5 minutes.',
 };
 
 interface Props {

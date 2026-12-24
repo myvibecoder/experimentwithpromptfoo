@@ -13,6 +13,8 @@ export interface CriterionInfo {
   id: string;
   label: string;
   description: string;
+  /** True when scoring this criterion costs one grader request. */
+  usesGrader: boolean;
 }
 
 export interface RunRequest {
@@ -43,11 +45,17 @@ export type ErrorCode =
   | 'BAD_REQUEST'
   | 'MODEL_BUSY'
   | 'MODEL_UNAVAILABLE'
+  | 'DAILY_LIMIT'
   | 'TIMEOUT'
   | 'INTERNAL';
 
 export interface ErrorResponse {
-  error: { code: ErrorCode; message: string };
+  /** resetAt (epoch ms) is set for DAILY_LIMIT. */
+  error: { code: ErrorCode; message: string; resetAt?: number };
+}
+
+export interface StatusResponse {
+  dailyLimit: { reached: boolean; remaining?: number; limit?: number; resetAt?: number };
 }
 
 export const LIMITS = {

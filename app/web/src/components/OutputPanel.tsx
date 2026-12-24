@@ -30,7 +30,9 @@ export function OutputPanel({ run, models }: { run: RunState; models: ModelInfo[
   if (run.kind === 'error') {
     return (
       <div className="alert" role="alert">
-        <strong>{run.code === 'MODEL_BUSY' ? 'Model busy' : 'Run failed'}</strong>
+        <strong>
+          {run.code === 'MODEL_BUSY' ? 'Model busy' : run.code === 'DAILY_LIMIT' ? 'Daily free limit reached' : 'Run failed'}
+        </strong>
         <p>{run.message}</p>
       </div>
     );

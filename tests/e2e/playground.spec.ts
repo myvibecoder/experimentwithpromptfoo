@@ -134,7 +134,7 @@ test.describe('Playground UI', () => {
 
   test('a busy model can be picked, warns, and shows a clear error when it fails', async ({ page }) => {
     await pg.model.selectOption('mock/busy');
-    await expect(page.getByText('Rate-limited at the last check')).toBeVisible();
+    await expect(page.getByText('Rate-limited on its last run')).toBeVisible();
 
     await pg.prompt.fill('Hello');
     await pg.run();
@@ -162,6 +162,52 @@ test.describe('Playground UI', () => {
     await pg.run();
     await expect(pg.results.getByRole('alert')).toContainText('Model busy');
     await expect(pg.model.locator('option', { hasText: 'Mock Echo — busy, may fail' })).toBeEnabled();
+  });
+
+  test('shows how many OpenRouter requests a run will use', async ({ page }) => {
+    const cost = page.getByTestId('run-cost');
+    await expect(cost).toHaveText('Uses 2 OpenRouter requests'); // model + quality grader
+    await pg.setCriteria(['Conciseness', 'Latency']);
+    await expect(cost).toHaveText('Uses 1 OpenRouter request'); // no grader needed
+    await pg.setCriteria(['Summarization', 'Sentiment analysis', 'Conciseness']);
+    await expect(cost).toHaveText('Uses 3 OpenRouter requests');
+  });
+
+  test('daily limit: explains it, shows the reset time and blocks Run', async ({ page }) => {
+    await pg.model.selectOption('mock/limit');
+    await pg.prompt.fill('Hello');
+    await pg.run();
+
+    const banner = page.getByTestId('daily-limit-banner');
+    await expect(banner).toContainText('Daily free limit reached');
+    await expect(banner).toContainText('They reset');
+    await expect(banner).toContainText('1,000 requests a day');
+    await expect(pg.results.getByRole('alert')).toContainText('Daily free limit reached');
+    await expect(pg.runButton).toBeDisabled();
+    // A daily limit is about the key, not the model: the model isn't marked busy.
+    await expect(pg.model.locator('option', { hasText: 'Mock Daily Limit — busy' })).toHaveCount(0);
+  });
+
+  test('daily limit already reached when the page loads', async ({ page }) => {
+    const resetAt = Date.now() + 3 * 3600_000;
+    await page.route('**/api/status', (route) =>
+      route.fulfill({ json: { dailyLimit: { reached: true, remaining: 0, limit: 50, resetAt } } }),
+    );
+    await pg.newPlaygroundButton.click();
+    await expect(page.getByTestId('daily-limit-banner')).toContainText('all 50 free model requests');
+    await expect(page.getByTestId('daily-limit-banner')).toContainText(/in [23]h \d+m/);
+    await pg.prompt.fill('Hello');
+    await expect(pg.runButton).toBeDisabled();
+  });
+
+  test('shows requests left today when OpenRouter reports it', async ({ page }) => {
+    await page.route('**/api/status', (route) =>
+      route.fulfill({ json: { dailyLimit: { reached: false, remaining: 1, limit: 50 } } }),
+    );
+    await pg.newPlaygroundButton.click();
+    const cost = page.getByTestId('run-cost');
+    await expect(cost).toHaveText('Uses 2 OpenRouter requests · 1 left today');
+    await expect(cost).toHaveClass(/hint-warn/);
   });
 
   test('nothing is stored in the browser', async ({ page, context }) => {

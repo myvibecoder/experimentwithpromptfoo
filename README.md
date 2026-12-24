@@ -38,9 +38,13 @@ npm run build && npm start
 
 How it works:
 
-- **Models**: the allow-list is in `app/server/models.ts`. The server checks each model at
-  startup and every 10 minutes, and rechecks busy ones every 2 minutes. Busy models stay
-  selectable with a warning; models no longer offered for free are disabled.
+- **Models**: the allow-list is in `app/server/models.ts`. The app never sends a request just
+  to check a model; it learns from real runs. A model that was rate-limited shows as busy for
+  5 minutes but stays selectable; models no longer offered for free are disabled.
+- **Free daily limit**: OpenRouter allows 50 free-model requests a day per key (1,000 with
+  $10 of credit). Each run uses 1 request plus 1 per graded criterion, which the UI shows
+  next to Run, with the requests left when OpenRouter reports them. When the limit is
+  reached, a banner shows the reset time and Run is disabled.
 - **Criteria**: summarization, sentiment analysis, comprehension, overall quality, conciseness
   and latency, defined in `app/server/criteria.ts`. Each maps to a promptfoo assertion; the
   first four are graded by a fixed grader model (`GRADER_MODEL`, default Nemotron 3.5 Super)

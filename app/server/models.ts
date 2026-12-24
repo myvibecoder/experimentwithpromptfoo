@@ -32,65 +32,51 @@ const MOCK_MODELS: ModelDef[] = [
   { id: 'mock/echo', label: 'Mock Echo', description: 'Test model · instant reply' },
   { id: 'mock/slow', label: 'Mock Slow', description: 'Test model · replies after 4s' },
   { id: 'mock/busy', label: 'Mock Busy', description: 'Test model · always rate-limited' },
+  { id: 'mock/limit', label: 'Mock Daily Limit', description: 'Test model · key out of free requests' },
 ];
 
 const MODELS = isMock ? MOCK_MODELS : LIVE_MODELS;
 
-const status = new Map<string, ModelStatus>(
-  MODELS.map((m) => [m.id, isMock ? (m.id === 'mock/busy' ? 'busy' : 'available') : 'unknown']),
+// Status is learned only from real runs: the app never sends a request just to
+// check a model, because every request counts against the free daily limit.
+// A "busy" mark expires after BUSY_TTL_MS so the model shows as worth trying again.
+const BUSY_TTL_MS = 5 * 60_000;
+
+interface Seen {
+  status: ModelStatus;
+  at: number;
+}
+
+const seen = new Map<string, Seen>(
+  isMock ? [['mock/busy', { status: 'busy', at: Number.POSITIVE_INFINITY }]] : [],
 );
 
+function currentStatus(id: string): ModelStatus {
+  if (isMock && !seen.has(id)) return 'available';
+  const s = seen.get(id);
+  if (!s) return 'unknown';
+  if (s.status === 'busy' && Date.now() - s.at > BUSY_TTL_MS) return 'unknown';
+  return s.status;
+}
+
 export function listModels(): ModelInfo[] {
-  return MODELS.map((m) => ({ ...m, status: status.get(m.id) ?? 'unknown' }));
+  return MODELS.map((m) => ({ ...m, status: currentStatus(m.id) }));
 }
 
 export function isAllowedModel(id: string): boolean {
   return MODELS.some((m) => m.id === id);
 }
 
-export function setModelStatus(id: string, s: ModelStatus): void {
-  if (status.has(id)) status.set(id, s);
-}
-
-/** Classify an OpenRouter error message into a model status. */
-export function statusFromError(message: string): ModelStatus {
-  if (/\b429\b|rate.?limit|overloaded|too many requests/i.test(message)) return 'busy';
-  if (/\b404\b|not found|unavailable|no endpoints/i.test(message)) return 'unavailable';
-  return 'unknown';
-}
-
 /**
- * Send one tiny request to each live model and record whether it answers.
- * Free OpenRouter models are often rate-limited; the UI warns about busy ones.
- * With onlyUnhealthy, only models not currently "available" are checked, so a
- * busy model is picked up again soon after it recovers.
+ * Record what a real run learned about a model. A daily-limit error says nothing
+ * about the model (it's the key's allowance), so it leaves the status unchanged.
  */
-export async function probeModels(
-  apiKey: string | undefined,
-  { onlyUnhealthy = false }: { onlyUnhealthy?: boolean } = {},
-): Promise<void> {
-  if (isMock || !apiKey) return;
-  const targets = onlyUnhealthy ? MODELS.filter((m) => status.get(m.id) !== 'available') : MODELS;
-  await Promise.all(
-    targets.map(async (m) => {
-      try {
-        const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            model: m.id,
-            max_tokens: 50,
-            messages: [{ role: 'user', content: 'Reply with: ok' }],
-          }),
-          signal: AbortSignal.timeout(30_000),
-        });
-        status.set(
-          m.id,
-          res.ok ? 'available' : res.status === 429 ? 'busy' : res.status === 404 ? 'unavailable' : 'unknown',
-        );
-      } catch {
-        status.set(m.id, 'unknown');
-      }
-    }),
-  );
+export function recordModelResult(
+  id: string,
+  errorKind: 'daily_limit' | 'busy' | 'unavailable' | 'cancelled' | 'other' | null,
+): void {
+  if (!MODELS.some((m) => m.id === id)) return;
+  if (errorKind === null) seen.set(id, { status: 'available', at: Date.now() });
+  else if (errorKind === 'busy') seen.set(id, { status: 'busy', at: Date.now() });
+  else if (errorKind === 'unavailable') seen.set(id, { status: 'unavailable', at: Date.now() });
 }

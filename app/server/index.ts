@@ -4,7 +4,8 @@ import express, { type Request, type Response } from 'express';
 import { LIMITS, type ErrorCode, type RunRequest } from '../shared/types.ts';
 import { config, isMock } from './config.ts';
 import { CRITERIA, getCriterion, listCriteria } from './criteria.ts';
-import { isAllowedModel, listModels, probeModels } from './models.ts';
+import { isAllowedModel, listModels } from './models.ts';
+import { getDailyLimit } from './openrouter.ts';
 import { RunError, runEval } from './runEval.ts';
 
 const app = express();
@@ -25,8 +26,8 @@ const criterionOrder = (id: unknown) => {
   return i === -1 ? Number.MAX_SAFE_INTEGER : i;
 };
 
-function sendError(res: Response, status: number, code: ErrorCode, message: string) {
-  res.status(status).json({ error: { code, message } });
+function sendError(res: Response, status: number, code: ErrorCode, message: string, resetAt?: number) {
+  res.status(status).json({ error: { code, message, ...(resetAt ? { resetAt } : {}) } });
 }
 
 app.get('/api/health', (_req, res) => {
@@ -39,6 +40,12 @@ app.get('/api/models', (_req, res) => {
 
 app.get('/api/criteria', (_req, res) => {
   res.json(listCriteria());
+});
+
+// The key's free daily allowance, as last reported by OpenRouter. Costs no request.
+app.get('/api/status', (_req, res) => {
+  const { reached, remaining, limit, resetAt } = getDailyLimit();
+  res.json({ dailyLimit: { reached, remaining, limit, resetAt } });
 });
 
 app.post('/api/run', async (req: Request, res: Response) => {
@@ -58,6 +65,9 @@ app.post('/api/run', async (req: Request, res: Response) => {
     return sendError(res, 400, 'BAD_REQUEST', 'Unknown criterion.');
   if (!isMock && !config.apiKey)
     return sendError(res, 500, 'INTERNAL', 'OPENROUTER_API_KEY is not set on the server.');
+  const daily = getDailyLimit();
+  if (daily.reached)
+    return sendError(res, 429, 'DAILY_LIMIT', 'Your OpenRouter key has used its free requests for today.', daily.resetAt);
 
   // Abort the work if the browser cancels or we hit the time limit.
   const controller = new AbortController();
@@ -72,8 +82,8 @@ app.post('/api/run', async (req: Request, res: Response) => {
   } catch (err) {
     if (res.headersSent || res.destroyed) return;
     if (err instanceof RunError) {
-      const status = err.code === 'MODEL_BUSY' ? 503 : err.code === 'MODEL_UNAVAILABLE' ? 502 : err.code === 'TIMEOUT' ? 504 : 500;
-      return sendError(res, status, err.code, err.message);
+      const status = { MODEL_BUSY: 503, MODEL_UNAVAILABLE: 502, DAILY_LIMIT: 429, TIMEOUT: 504, INTERNAL: 500 }[err.code];
+      return sendError(res, status, err.code, err.message, err.resetAt);
     }
     console.error('run failed:', err instanceof Error ? err.message : err);
     sendError(res, 500, 'INTERNAL', 'Something went wrong running the evaluation.');
@@ -93,11 +103,6 @@ if (process.env.NODE_ENV === 'production') {
 
 // Bind to this computer only by default, so nobody else on the network can use the API key.
 app.listen(config.port, config.host, () => {
+  // No background model checks: every OpenRouter request counts against the free daily limit.
   console.log(`Playground API on http://${config.host}:${config.port}${isMock ? ' (mock models)' : ''}`);
-  if (!isMock) {
-    void probeModels(config.apiKey);
-    // Full check every 10 minutes; busy or unknown models are rechecked every 2.
-    setInterval(() => void probeModels(config.apiKey), config.probeIntervalMs).unref();
-    setInterval(() => void probeModels(config.apiKey, { onlyUnhealthy: true }), config.recheckIntervalMs).unref();
-  }
 });

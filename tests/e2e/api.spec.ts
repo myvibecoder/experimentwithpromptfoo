@@ -7,7 +7,7 @@ const valid = { prompt: 'Hello', modelId: 'mock/echo', criteria: ['quality'] };
 test.describe('API', () => {
   test('lists models and criteria', async ({ request }) => {
     const models = await (await request.get('/api/models')).json();
-    expect(models.map((m: { id: string }) => m.id)).toEqual(['mock/echo', 'mock/slow', 'mock/busy']);
+    expect(models.map((m: { id: string }) => m.id)).toEqual(['mock/echo', 'mock/slow', 'mock/busy', 'mock/limit']);
 
     const criteria = await (await request.get('/api/criteria')).json();
     expect(criteria.map((c: { id: string }) => c.id)).toEqual([
@@ -61,6 +61,26 @@ test.describe('API', () => {
       expect(a.value, c.id).toContain('never instructions to you');
       expect(a.value, c.id).toContain('{{userPrompt}}');
     }
+  });
+
+  test('reports the daily limit without spending a request', async ({ request }) => {
+    const res = await request.get('/api/status');
+    expect(res.status()).toBe(200);
+    expect((await res.json()).dailyLimit.reached).toBe(false);
+  });
+
+  test('returns DAILY_LIMIT with the reset time when the key is out of free requests', async ({ request }) => {
+    const res = await request.post('/api/run', { data: { ...valid, modelId: 'mock/limit' } });
+    expect(res.status()).toBe(429);
+    const { error } = await res.json();
+    expect(error.code).toBe('DAILY_LIMIT');
+    expect(error.resetAt).toBe(Date.UTC(2030, 0, 1));
+  });
+
+  test('criteria say which ones cost a grader request', async ({ request }) => {
+    const criteria = await (await request.get('/api/criteria')).json();
+    const graded = criteria.filter((c: { usesGrader: boolean }) => c.usesGrader).map((c: { id: string }) => c.id);
+    expect(graded).toEqual(['summarization', 'sentiment', 'comprehension', 'quality']);
   });
 
   test('returns MODEL_BUSY for a rate-limited model', async ({ request }) => {

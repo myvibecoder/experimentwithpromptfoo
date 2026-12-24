@@ -6,7 +6,7 @@ import { LIMITS, type CriterionInfo } from '../shared/types.ts';
  * user's prompt through the {{userPrompt}} var rather than pasting it in, so
  * template syntax typed by a user is never interpreted.
  */
-export interface CriterionDef extends CriterionInfo {
+export interface CriterionDef extends Omit<CriterionInfo, 'usesGrader'> {
   build: () => Assertion;
 }
 
@@ -114,7 +114,12 @@ export const CRITERIA: CriterionDef[] = [
 ];
 
 export function listCriteria(): CriterionInfo[] {
-  return CRITERIA.map(({ id, label, description }) => ({ id, label, description }));
+  return CRITERIA.map(({ id, label, description, build }) => ({
+    id,
+    label,
+    description,
+    usesGrader: build().type === 'llm-rubric',
+  }));
 }
 
 export function getCriterion(id: string): CriterionDef | undefined {
