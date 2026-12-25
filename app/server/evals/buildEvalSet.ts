@@ -9,7 +9,8 @@ import {
   type RiskLevel,
 } from '../../shared/evals.ts';
 import { CATALOG_VERSION, COMMON_EVALS, DOMAIN_ORDER, getDomain, plannedDomains } from './catalog/index.ts';
-import { getStandard } from './standards.ts';
+import { STANDARDS, getStandard } from './standards.ts';
+import { kitFileName, planKit } from './promptfoo/kit.ts';
 import type { DomainDefinition, EvalDefinition, Jurisdiction, Standard, UseCaseDefinition } from './types.ts';
 
 export type Layer = 'Common' | 'Domain' | 'Use case';
@@ -125,6 +126,10 @@ export function previewOf(set: EvalSet): EvalSetPreview {
     byUseCase: set.useCases.map((u) => ({ id: u.id, label: u.label, count: count((r) => r.appliesTo.includes(u.label)) })),
     standards: set.standards.map((s) => ({ id: s.id, name: s.name })),
     fileName: set.fileName,
+    kit: (() => {
+      const plan = planKit(set);
+      return { fileName: kitFileName(set), tests: plan.testCount, datasetEvals: plan.datasetEvals.length };
+    })(),
   };
 }
 
@@ -150,6 +155,7 @@ export function catalogInfo(): CatalogInfo {
     domains,
     categories: CATEGORIES.map((c) => ({ id: c.id, label: c.label })),
     riskLevels: RISK_LEVELS.map((r) => ({ id: r.id, label: r.label, description: r.description })),
+    standards: STANDARDS.map((s) => ({ id: s.id, name: s.name, jurisdiction: s.jurisdiction, url: s.url })),
   };
 }
 

@@ -84,8 +84,13 @@ export function PreviewPanel({ state, catalogVersion }: { state: PreviewState; c
         </ul>
       </details>
 
+      <h3 className="subhead">promptfoo kit</h3>
+      <p className="kit-summary" data-testid="kit-summary">
+        <strong>{data.kit.tests}</strong> ready-to-run tests · <strong>{data.kit.datasetEvals}</strong> need your own data
+      </p>
+
       <p className="meta">
-        File: <code>{data.fileName}</code> · Catalog {catalogVersion}
+        Files: <code>{data.fileName}</code>, <code>{data.kit.fileName}</code> · Catalog {catalogVersion}
       </p>
       <p className="meta disclaimer">
         Standards are cited as pointers, not legal advice. Have compliance and domain experts review the eval set before relying on it.

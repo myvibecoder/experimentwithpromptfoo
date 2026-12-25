@@ -69,11 +69,16 @@ export interface GeneratedFile {
   evalCount: number;
 }
 
-/** Asks the server to build the workbook and returns it as a Blob, ready to save. */
-export async function generateEvalSet(body: EvalSetRequest, signal: AbortSignal): Promise<GeneratedFile> {
+/** Asks the server to build a file and returns it as a Blob, ready to save. */
+export const generateEvalSet = (body: EvalSetRequest, signal: AbortSignal) => download('/api/evals/generate', body, signal);
+
+/** The promptfoo test kit (.zip). */
+export const generateKit = (body: EvalSetRequest, signal: AbortSignal) => download('/api/evals/kit', body, signal);
+
+async function download(url: string, body: EvalSetRequest, signal: AbortSignal): Promise<GeneratedFile> {
   let res: globalThis.Response;
   try {
-    res = await fetch('/api/evals/generate', {
+    res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -88,6 +93,6 @@ export async function generateEvalSet(body: EvalSetRequest, signal: AbortSignal)
     throw new ApiError(err?.error.code ?? 'INTERNAL', err?.error.message ?? `Request failed (${res.status}).`);
   }
   const disposition = res.headers.get('Content-Disposition') ?? '';
-  const fileName = /filename="([^"]+)"/.exec(disposition)?.[1] ?? 'evals.xlsx';
+  const fileName = /filename="([^"]+)"/.exec(disposition)?.[1] ?? 'download';
   return { blob: await res.blob(), fileName, evalCount: Number(res.headers.get('X-Eval-Count') ?? 0) };
 }

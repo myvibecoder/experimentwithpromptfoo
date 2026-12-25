@@ -174,9 +174,54 @@ errors are shown in the page instead of as a broken file. **+ New eval set** res
 - `evals-builder.spec.ts`: tabs and deep links, disabled states, live preview, Select all,
   real download parsed and checked against the preview, error display, reset, no storage.
 
+## promptfoo kit
+
+`POST /api/evals/kit` (same body as generate, rate-limited) returns a zip built in memory
+with JSZip. `app/server/evals/promptfoo/specs.ts` decides, per eval:
+
+- **prompt** (default): send `vars.input` to the app and grade with an `llm-rubric` built
+  from the eval's checks, expected behaviour and pass criteria. The rubric includes the
+  user message and tells the grader to treat both message and reply as data. `input`
+  overrides sample inputs that were written for a human tester; `asserts` adds exact checks
+  (`not-contains`, `javascript`, `latency`); `rubric: false` drops the model grade.
+- **dataset**: needs labelled data or a batch statistic; listed in `DATASET_EVALS.md`.
+
+Every assertion's `metric` is the category label (promptfoo's named scores), and test
+metadata carries `evalId`, `risk`, `category`, `layer`, `adversarial`, `useCases`,
+`standards` and `jurisdictions` as arrays where plural, which `--filter-metadata` matches.
+
+The app config uses promptfoo's `http` provider with `{{ env.APP_URL }}` and a bearer
+`{{ env.APP_API_KEY }}`. The demo config uses a free OpenRouter model with a system prompt
+that includes the leak-test canary. The grader defaults to the same free model; `--grader`
+overrides it. Free keys allow 50 requests a day, so `eval:demo` samples 10 tests.
+
+Tested by running the generated kit with real promptfoo against a stand-in HTTP app and a
+stand-in grader (`tests/e2e/helpers/runKit.ts`): both configs validate, every test reaches
+the app with the key from the environment, and the expected tests fail. One live run of
+two demo tests against the free model and grader also passed.
+
+## Results Dashboard
+
+`/results` reads `promptfoo eval -o results.json` output with `FileReader`: nothing is sent
+to the server. `app/web/src/results/analyze.ts` (pure, unit-tested) classifies each result
+as pass, fail (`failureReason` 1) or error (`failureReason` 2), then computes:
+
+- **Release gate**: blocked if any critical test failed; incomplete if a critical test
+  errored; needs attention if a high-risk test failed; otherwise ready. Files without risk
+  metadata get no gate.
+- Totals and pass rate (pass ÷ graded; errors excluded), and groups by risk, category, use
+  case, standard and target, labelled from `/api/evals/catalog`.
+- Failures and errors ordered by risk, each with reason, input and output.
+
+Files over 50 MB are refused.
+
 ## Known limits
 
 - Catalog content is a draft written from public sources; it needs expert review. Some
   standards' sites block automated link checks, so links should be checked by hand.
 - Laws vary by state and country; evals cite US, EU and UK sources only.
 - Sample test inputs are illustrative; teams must adapt them and add their own cases.
+- llm-rubric verdicts depend on the grader model; the free default is convenient but
+  weaker than a paid model, so critical verdicts should be spot-checked.
+- The kit's HTTP provider assumes a JSON chat endpoint; other app shapes need the config
+  changed (documented in the kit README).

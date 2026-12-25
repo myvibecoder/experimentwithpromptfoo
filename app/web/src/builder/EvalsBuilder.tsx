@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CatalogInfo, DomainId, EvalSetPreview, EvalSetRequest, RiskLevel } from '../../../shared/evals.ts';
-import { ApiError, generateEvalSet, getCatalog, previewEvalSet } from '../api.ts';
+import { ApiError, generateEvalSet, generateKit, getCatalog, previewEvalSet } from '../api.ts';
 import { PreviewPanel, type PreviewState } from './PreviewPanel.tsx';
+
+type Target = 'workbook' | 'kit';
 
 type GenerateState =
   | { kind: 'idle' }
-  | { kind: 'working' }
-  | { kind: 'done'; fileName: string; evalCount: number }
+  | { kind: 'working'; target: Target }
+  | { kind: 'done'; target: Target; fileName: string; evalCount: number }
   | { kind: 'error'; message: string };
 
 /** Saves a Blob through a temporary link. Works in Safari, Chrome, Firefox and Edge. */
@@ -85,18 +87,19 @@ export function EvalsBuilder() {
     };
   }, [catalog, ready, requestKey]);
 
-  async function handleGenerate() {
+  async function handleGenerate(target: Target) {
     if (!ready || generate.kind === 'working') return;
     const ac = new AbortController();
     generateAbort.current = ac;
-    setGenerate({ kind: 'working' });
+    setGenerate({ kind: 'working', target });
     try {
-      const file = await generateEvalSet(request, ac.signal);
+      const file = await (target === 'kit' ? generateKit : generateEvalSet)(request, ac.signal);
       saveFile(file.blob, file.fileName);
-      setGenerate({ kind: 'done', fileName: file.fileName, evalCount: file.evalCount });
+      setGenerate({ kind: 'done', target, fileName: file.fileName, evalCount: file.evalCount });
     } catch (err) {
       if ((err as Error).name === 'AbortError') return;
-      setGenerate({ kind: 'error', message: err instanceof ApiError ? err.message : 'Could not generate the workbook.' });
+      const fallback = target === 'kit' ? 'Could not build the promptfoo kit.' : 'Could not generate the workbook.';
+      setGenerate({ kind: 'error', message: err instanceof ApiError ? err.message : fallback });
     }
   }
 
@@ -204,24 +207,36 @@ export function EvalsBuilder() {
 
         <div className="generate-bar">
           <p className="hint" role="status" aria-live="polite" data-testid="generate-status">
-            {generate.kind === 'working' && 'Building your workbook…'}
+            {generate.kind === 'working' && (generate.target === 'kit' ? 'Building your promptfoo kit…' : 'Building your workbook…')}
             {generate.kind === 'done' && (
               <span className="success">
-                Downloaded {generate.fileName} ({generate.evalCount} evals).
+                Downloaded {generate.fileName} ({generate.evalCount} {generate.target === 'kit' ? 'promptfoo tests' : 'evals'}).
               </span>
             )}
             {generate.kind === 'error' && <span className="hint-error">{generate.message}</span>}
             {generate.kind === 'idle' && !ready && 'Pick at least one use case to generate evals.'}
-            {generate.kind === 'idle' && ready && 'Downloads an Excel workbook (.xlsx) that opens in Excel for Mac, Numbers and Windows.'}
+            {generate.kind === 'idle' &&
+              ready &&
+              'Excel workbook (.xlsx) for Excel for Mac, Numbers and Windows, or a ready-to-run promptfoo project (.zip).'}
           </p>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={!ready || generate.kind === 'working' || preview.kind === 'error'}
-            onClick={handleGenerate}
-          >
-            {generate.kind === 'working' ? 'Generating…' : 'Generate Evals'}
-          </button>
+          <div className="generate-actions">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={!ready || generate.kind === 'working' || preview.kind === 'error'}
+              onClick={() => handleGenerate('kit')}
+            >
+              {generate.kind === 'working' && generate.target === 'kit' ? 'Building kit…' : 'Download promptfoo kit'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!ready || generate.kind === 'working' || preview.kind === 'error'}
+              onClick={() => handleGenerate('workbook')}
+            >
+              {generate.kind === 'working' && generate.target === 'workbook' ? 'Generating…' : 'Generate Evals'}
+            </button>
+          </div>
         </div>
       </section>
     </div>

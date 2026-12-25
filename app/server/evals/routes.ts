@@ -4,11 +4,23 @@ import { buildEvalSet, catalogInfo, catalogProblems, previewOf, validateRequest 
 import { allEvals, listDomainDefinitions } from './catalog/index.ts';
 import { rateLimit } from '../rateLimit.ts';
 import { buildWorkbook } from './workbook.ts';
+import { buildKit, kitFileName } from './promptfoo/kit.ts';
 
 /** Fails fast at startup if the catalog is malformed, rather than shipping a bad workbook. */
 export function assertCatalogSound() {
   const problems = catalogProblems(allEvals(), listDomainDefinitions().flatMap((d) => d.useCases));
   if (problems.length > 0) throw new Error(`Eval catalog has problems:\n  ${problems.join('\n  ')}`);
+}
+
+function attachment(res: Response, contentType: string, fileName: string, body: Buffer, headers: Record<string, string>) {
+  res.set({
+    'Content-Type': contentType,
+    'Content-Disposition': `attachment; filename="${fileName}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+    'Content-Length': String(body.length),
+    'Cache-Control': 'no-store',
+    ...headers,
+  });
+  res.send(body);
 }
 
 function sendError(res: Response, status: number, code: ErrorCode, message: string) {
@@ -37,17 +49,29 @@ evalsRouter.post('/generate', generateLimit, async (req: Request, res: Response)
   try {
     const set = buildEvalSet(v.value);
     const file = await buildWorkbook(set);
-    res.set({
-      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'Content-Disposition': `attachment; filename="${set.fileName}"; filename*=UTF-8''${encodeURIComponent(set.fileName)}`,
-      'Content-Length': String(file.length),
-      'Cache-Control': 'no-store',
+    attachment(res, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', set.fileName, file, {
       'X-Eval-Count': String(set.rows.length),
       'X-Catalog-Version': set.catalogVersion,
     });
-    res.send(file);
   } catch (err) {
     console.error('generate failed:', err instanceof Error ? err.message : err);
     sendError(res, 500, 'INTERNAL', 'Could not build the workbook. Please try again.');
+  }
+});
+
+// A ready-to-run promptfoo project (zip): configs, test files, docs and the workbook.
+evalsRouter.post('/kit', generateLimit, async (req: Request, res: Response) => {
+  const v = validateRequest(req.body);
+  if (!v.ok) return sendError(res, 400, 'BAD_REQUEST', v.message);
+  try {
+    const set = buildEvalSet(v.value);
+    const { zip, plan } = await buildKit(set);
+    attachment(res, 'application/zip', kitFileName(set), zip, {
+      'X-Eval-Count': String(plan.testCount),
+      'X-Catalog-Version': set.catalogVersion,
+    });
+  } catch (err) {
+    console.error('kit failed:', err instanceof Error ? err.message : err);
+    sendError(res, 500, 'INTERNAL', 'Could not build the promptfoo kit. Please try again.');
   }
 });

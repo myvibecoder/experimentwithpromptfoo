@@ -50,11 +50,19 @@ export interface DomainInfo {
   useCases: UseCaseInfo[];
 }
 
+export interface StandardInfo {
+  id: string;
+  name: string;
+  jurisdiction: string;
+  url: string;
+}
+
 export interface CatalogInfo {
   version: string;
   domains: DomainInfo[];
   categories: { id: CategoryId; label: string }[];
   riskLevels: { id: RiskLevel; label: string; description: string }[];
+  standards: StandardInfo[];
 }
 
 export interface EvalSetRequest {
@@ -73,6 +81,8 @@ export interface EvalSetPreview {
   byUseCase: { id: string; label: string; count: number }[];
   standards: { id: string; name: string }[];
   fileName: string;
+  /** What the promptfoo kit will contain. */
+  kit: { fileName: string; tests: number; datasetEvals: number };
 }
 
 export const EVAL_LIMITS = {

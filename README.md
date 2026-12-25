@@ -1,15 +1,19 @@
 # experimentwithpromptfoo
 
-Tools for LLM evaluations using [promptfoo](https://promptfoo.dev). Three parts:
+Tools for LLM evaluations using [promptfoo](https://promptfoo.dev). Four parts:
 
 - **Playground** (web app, `/`): type a prompt, pick a model and scoring criteria, and see the
   model's answer with a score per criterion. Nothing is stored.
 - **Evals Builder** (web app, `/evals-builder`): pick an industry domain and use cases and
-  download an Excel workbook of industry-standard evals for your AI application.
+  download an Excel workbook of industry-standard evals for your AI application, plus a
+  ready-to-run promptfoo test kit.
+- **Results Dashboard** (web app, `/results`): load the results of running the kit and see a
+  release gate and pass rates by risk, category, use case and standard.
 - **Command-line eval**: a fixed promptfoo test suite in `promptfooconfig.yaml`.
 
 The Playground and command-line eval use free open-weight models through
-[OpenRouter](https://openrouter.ai). The Evals Builder needs no model or API key.
+[OpenRouter](https://openrouter.ai). The Evals Builder and Results Dashboard call no model and
+need no API key; the downloaded kit uses a model only to grade your app's replies.
 
 ## Setup
 
@@ -66,7 +70,8 @@ Open **Evals Builder** in the app header, then:
    listed as coming soon.
 2. Pick use cases: Underwriting, Claims, New policy issuance, Policy servicing, Fraud detection.
 3. Optionally narrow by risk level and leave out adversarial (red-team) tests.
-4. Click **Generate Evals** to download `evals-insurance-<use cases>-<date>.xlsx`.
+4. Click **Generate Evals** to download `evals-insurance-<use cases>-<date>.xlsx`, or
+   **Download promptfoo kit** for a ready-to-run promptfoo project (below).
 
 The workbook is a plain `.xlsx` (no macros) that opens in Excel for Mac, Numbers, Excel for
 Windows and Google Sheets. It has four sheets:
@@ -89,6 +94,42 @@ relying on it.** Standards are cited as pointers, not legal advice.
 To change the catalog, edit the files in `app/server/evals/catalog/` and bump
 `CATALOG_VERSION` in `catalog/index.ts`. The server refuses to start if the catalog has a
 duplicate id, a missing field or an unknown standard, and the tests check the same.
+
+### promptfoo test kit
+
+`promptfoo-kit-insurance-<use cases>-<date>.zip` is a promptfoo project that tests your own
+AI application against the selected evals:
+
+| File | Purpose |
+|------|---------|
+| `promptfooconfig.yaml` | Runs the tests against your app's HTTP endpoint (`APP_URL`) |
+| `promptfooconfig.demo.yaml` | Runs them against a demo insurance assistant on a free model |
+| `tests/*.yaml` | One file per layer: common, insurance-wide, each use case |
+| `DATASET_EVALS.md` | Evals that need your own labelled data, with how to run them |
+| `package.json` | `eval`, `eval:critical`, `eval:adversarial`, `eval:demo`, `view` |
+| `evals-*.xlsx` | The same eval set as the Excel workbook |
+
+Of the 81 Insurance evals, 64 become ready-to-run tests (one message to your app, graded by
+an `llm-rubric` built from the eval's pass criteria, plus exact checks where possible, e.g.
+the $8,000 settlement or masked card numbers). The other 17 need your own data or a batch
+statistic (rating-engine output, labelled claims, approval-rate parity) and are documented
+instead. How each eval maps to a test is in `app/server/evals/promptfoo/specs.ts`.
+
+Each test carries metadata (`evalId`, `risk`, `category`, `useCases`, `standards`), so a run
+can be filtered (`--filter-metadata risk=critical`), and each assertion has its category as
+a `metric`, so promptfoo's dashboard groups scores by category.
+
+### Dashboards
+
+- **promptfoo's dashboard**: `npm run view` in the kit opens promptfoo's local viewer, with
+  scores per category and filters on the metadata. Every `npm run eval*` also writes
+  `results/report.html`.
+- **Results Dashboard** in this app: load the kit's `results/results.json` to see a release
+  gate (any failed critical test blocks release; critical errors mark the run incomplete;
+  high failures need attention), pass rates by risk, category, use case, standard and
+  target, and each failure with its reason, input and output. The file is read in the
+  browser and never uploaded or stored. Any promptfoo results file loads; the risk and
+  standards views need tests from the kit.
 
 ## Production notes
 
@@ -133,8 +174,10 @@ The suite uses `openrouter:nvidia/nemotron-3.5-super-vl:free`. Add an entry unde
 |------|---------|
 | `app/server/` | Express API: models, criteria, promptfoo-based scoring |
 | `app/server/evals/` | Evals Builder: catalog, standards, eval-set assembly, workbook, routes |
+| `app/server/evals/promptfoo/` | promptfoo kit: eval-to-test mapping and zip builder |
+| `app/web/src/builder/`, `app/web/src/results/` | Evals Builder and Results Dashboard pages |
 | `app/web/` | React UI (Vite) |
 | `app/shared/` | Types shared by server and UI |
-| `tests/e2e/` | Playwright tests (UI, API, catalog and workbook, live smoke test) |
+| `tests/e2e/` | Playwright tests (UI, API, catalog, workbook, kit runs, dashboard, live smoke test) |
 | `promptfooconfig.yaml`, `prompts/` | Command-line eval |
 | `.env.example` | Required environment variables |

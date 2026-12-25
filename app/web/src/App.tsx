@@ -1,10 +1,12 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 import { Playground } from './Playground.tsx';
 import { EvalsBuilder } from './builder/EvalsBuilder.tsx';
+import { ResultsDashboard } from './results/ResultsDashboard.tsx';
 
 const TABS = [
   { path: '/', label: 'Playground', newLabel: '+ New playground', title: 'Playground' },
   { path: '/evals-builder', label: 'Evals Builder', newLabel: '+ New eval set', title: 'Evals Builder' },
+  { path: '/results', label: 'Results Dashboard', newLabel: '+ Clear results', title: 'Results Dashboard' },
 ] as const;
 
 const tabFor = (pathname: string) => TABS.find((t) => t.path === pathname) ?? TABS[0];
@@ -57,7 +59,11 @@ export function App() {
           {tab.newLabel}
         </button>
       </header>
-      <main>{tab.path === '/' ? <Playground key={session} /> : <EvalsBuilder key={session} />}</main>
+      <main>
+        {tab.path === '/' && <Playground key={session} />}
+        {tab.path === '/evals-builder' && <EvalsBuilder key={session} />}
+        {tab.path === '/results' && <ResultsDashboard key={session} />}
+      </main>
     </div>
   );
 }

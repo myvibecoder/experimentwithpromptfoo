@@ -78,3 +78,26 @@ test.describe('Evals API', () => {
     expect(h['x-powered-by']).toBeUndefined();
   });
 });
+
+test.describe('Evals kit API', () => {
+  test('kit returns a zip with the test count header', async ({ request }) => {
+    const res = await request.post('/api/evals/kit', { data: valid });
+    expect(res.status()).toBe(200);
+    const h = res.headers();
+    expect(h['content-type']).toBe('application/zip');
+    expect(h['content-disposition']).toMatch(/^attachment; filename="promptfoo-kit-insurance-underwriting-claims-[\d-]+\.zip"/);
+    const preview = await (await request.post('/api/evals/preview', { data: valid })).json();
+    expect(Number(h['x-eval-count'])).toBe(preview.kit.tests);
+    expect((await res.body()).subarray(0, 2).toString()).toBe('PK');
+  });
+
+  test('kit validates like generate', async ({ request }) => {
+    const res = await request.post('/api/evals/kit', { data: { ...valid, useCases: ['loans'] } });
+    expect(res.status()).toBe(400);
+  });
+
+  test('catalog includes the standards registry for the dashboard', async ({ request }) => {
+    const body = await (await request.get('/api/evals/catalog')).json();
+    expect(body.standards.find((s: { id: string }) => s.id === 'naic-ucspa').name).toContain('Unfair Claims');
+  });
+});
