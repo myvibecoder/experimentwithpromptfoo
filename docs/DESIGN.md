@@ -1,3 +1,8 @@
+# Design
+
+One Express server and one React app host two tools: the Playground and the Evals Builder.
+Neither stores data.
+
 # Playground design
 
 A small web app: type a prompt, pick a model and one or more scoring criteria, and see the
@@ -99,3 +104,79 @@ request plus 1 grader request per graded criterion; the UI shows this next to Ru
 - AI-assigned scores vary between runs; treat them as relative, and read the grader's reason.
 - Criteria such as sentiment correctness would be more reliable with an optional
   expected-answer field.
+
+# Evals Builder design
+
+Generates a downloadable Excel workbook of evals for an AI application in a chosen industry
+domain and set of use cases. Insurance is the first domain; the others are shown as coming soon.
+
+## Where the evals come from
+
+A curated, versioned catalog in code (`app/server/evals/catalog/`), not a model:
+
+- The same selection always produces the same workbook, and every eval can be reviewed in a
+  pull request.
+- It costs no model requests and is instant.
+- A model asked for "industry standards" can invent regulations; the catalog only cites
+  entries in `standards.ts`, each with an issuer, jurisdiction and link.
+
+An eval set has three layers, merged in this order with duplicates removed by id:
+
+1. **Common** (`COM-*`): any AI app, e.g. prompt injection, PII leakage, made-up facts.
+2. **Domain** (`INS-GEN-*`): every insurance use case, e.g. counterfactual fairness.
+3. **Use case** (`INS-UW-*`, `INS-CL-*`, ...): one use case.
+
+Each eval has: category, risk level, adversarial flag, what it checks, a sample test input,
+expected behaviour, pass criteria, scoring method, threshold, a suggested promptfoo assertion
+and the standards it traces to. Jurisdiction is derived from those standards.
+
+## API
+
+| Endpoint | Purpose |
+|----------|---------|
+| `GET /api/evals/catalog` | Domains, use cases (with eval counts), categories, risk levels, catalog version |
+| `POST /api/evals/preview` | `{domain, useCases[], riskLevels[], includeAdversarial}` → totals by use case, category and risk; standards; file name |
+| `POST /api/evals/generate` | Same body → `.xlsx` as an attachment; `X-Eval-Count`, `X-Catalog-Version` headers; rate-limited |
+
+Requests are validated against the catalog (unknown domain, use case or risk level → 400) and
+normalised to catalog order.
+
+## Workbook
+
+Built with ExcelJS entirely in memory. Choices made for Mac compatibility and robustness:
+
+- Plain `.xlsx`, no macros, no dynamic-array functions (only `COUNTIFS`, `SUM`, `IF`), so it
+  works in Excel for Mac, Numbers and Google Sheets.
+- Formulas carry cached results, so previews that don't recalculate (macOS Quick Look)
+  show correct numbers; `fullCalcOnLoad` makes Excel recalculate on open.
+- Text is stripped of XML-invalid control characters and capped at Excel's 32,767-character
+  cell limit.
+- File names are lowercase ASCII (`evals-insurance-claims-2026-12-25.xlsx`).
+- Frozen header row, filters, wrapped text, colour-coded risk, a Result dropdown
+  (Not run, Pass, Fail, N/A) with conditional colours, and landscape fit-to-width printing.
+
+The Coverage sheet matches use cases with `COUNTIFS(... "*"&label&"*" ...)` against the
+"Applies to" column, so use-case labels must not contain one another.
+
+## UI
+
+`/evals-builder` tab next to the Playground (client-side routing with the History API; the
+server returns `index.html` for unknown paths). Domain radio cards, use-case checkboxes with
+eval counts and Select all, risk-level chips and an adversarial toggle. A debounced preview
+shows the totals before download. The download uses `fetch` → Blob → a temporary link, so
+errors are shown in the page instead of as a broken file. **+ New eval set** resets the form.
+
+## Testing
+
+- `evals-catalog.spec.ts`: catalog consistency, validation, layering and filtering, file
+  names, workbook contents (sheets, columns, dropdown, formulas, links), rate limiter.
+- `evals-api.spec.ts`: endpoints, headers, 400s, malformed JSON, security headers.
+- `evals-builder.spec.ts`: tabs and deep links, disabled states, live preview, Select all,
+  real download parsed and checked against the preview, error display, reset, no storage.
+
+## Known limits
+
+- Catalog content is a draft written from public sources; it needs expert review. Some
+  standards' sites block automated link checks, so links should be checked by hand.
+- Laws vary by state and country; evals cite US, EU and UK sources only.
+- Sample test inputs are illustrative; teams must adapt them and add their own cases.

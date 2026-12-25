@@ -1,14 +1,39 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import express, { type Request, type Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import { LIMITS, type ErrorCode, type RunRequest } from '../shared/types.ts';
 import { config, isMock } from './config.ts';
 import { CRITERIA, getCriterion, listCriteria } from './criteria.ts';
 import { isAllowedModel, listModels } from './models.ts';
 import { getDailyLimit } from './openrouter.ts';
 import { RunError, runEval } from './runEval.ts';
+import { assertCatalogSound, evalsRouter } from './evals/routes.ts';
 
+assertCatalogSound();
+
+const isProduction = process.env.NODE_ENV === 'production';
 const app = express();
+app.disable('x-powered-by');
+// Behind a reverse proxy, set TRUST_PROXY (e.g. 1) so rate limits see the real client IP.
+if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
+
+// Security headers. The UI uses no inline scripts and no third-party origins.
+app.use((_req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'X-Frame-Options': 'DENY',
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  });
+  if (isProduction)
+    res.set(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    );
+  next();
+});
+
 app.use(express.json({ limit: '64kb' }));
 
 // Log only metadata: never the prompt or the model's answer.
@@ -92,17 +117,36 @@ app.post('/api/run', async (req: Request, res: Response) => {
   }
 });
 
+app.use('/api/evals', evalsRouter);
+
 app.use('/api', (_req, res) => sendError(res, 404, 'BAD_REQUEST', 'Not found.'));
 
+// Malformed or oversized JSON, and anything unexpected: answer in JSON, never with a stack trace.
+app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Response, _next: NextFunction) => {
+  if (err.type === 'entity.parse.failed') return sendError(res, 400, 'BAD_REQUEST', 'Request body is not valid JSON.');
+  if (err.type === 'entity.too.large') return sendError(res, 413, 'BAD_REQUEST', 'Request body is too large.');
+  console.error('unhandled error:', err.message);
+  if (!res.headersSent) sendError(res, 500, 'INTERNAL', 'Something went wrong.');
+});
+
 // In production, serve the built UI from the same server.
-if (process.env.NODE_ENV === 'production') {
+if (isProduction) {
   const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../dist');
   app.use(express.static(dist));
   app.get('/{*splat}', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 }
 
 // Bind to this computer only by default, so nobody else on the network can use the API key.
-app.listen(config.port, config.host, () => {
+const server = app.listen(config.port, config.host, () => {
   // No background model checks: every OpenRouter request counts against the free daily limit.
   console.log(`Playground API on http://${config.host}:${config.port}${isMock ? ' (mock models)' : ''}`);
 });
+
+// Finish in-flight requests before exiting, e.g. when a container is stopped.
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.once(signal, () => {
+    console.log(`${signal} received, shutting down`);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(1), 10_000).unref();
+  });
+}

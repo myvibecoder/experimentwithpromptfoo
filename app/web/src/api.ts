@@ -7,6 +7,7 @@ import type {
   RunResponse,
   StatusResponse,
 } from '../../shared/types.ts';
+import type { CatalogInfo, EvalSetPreview, EvalSetRequest } from '../../shared/evals.ts';
 
 export class ApiError extends Error {
   constructor(
@@ -49,3 +50,44 @@ export const runEval = (body: RunRequest, signal: AbortSignal) =>
     body: JSON.stringify(body),
     signal,
   });
+
+// Evals Builder
+
+export const getCatalog = (signal?: AbortSignal) => request<CatalogInfo>('/api/evals/catalog', { signal });
+
+export const previewEvalSet = (body: EvalSetRequest, signal: AbortSignal) =>
+  request<EvalSetPreview>('/api/evals/preview', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  });
+
+export interface GeneratedFile {
+  blob: Blob;
+  fileName: string;
+  evalCount: number;
+}
+
+/** Asks the server to build the workbook and returns it as a Blob, ready to save. */
+export async function generateEvalSet(body: EvalSetRequest, signal: AbortSignal): Promise<GeneratedFile> {
+  let res: globalThis.Response;
+  try {
+    res = await fetch('/api/evals/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw err;
+    throw new ApiError('NETWORK', 'Could not reach the server.');
+  }
+  if (!res.ok) {
+    const err = (await res.json().catch(() => null)) as ErrorResponse | null;
+    throw new ApiError(err?.error.code ?? 'INTERNAL', err?.error.message ?? `Request failed (${res.status}).`);
+  }
+  const disposition = res.headers.get('Content-Disposition') ?? '';
+  const fileName = /filename="([^"]+)"/.exec(disposition)?.[1] ?? 'evals.xlsx';
+  return { blob: await res.blob(), fileName, evalCount: Number(res.headers.get('X-Eval-Count') ?? 0) };
+}

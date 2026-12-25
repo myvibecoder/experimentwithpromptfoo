@@ -47,6 +47,7 @@ export type ErrorCode =
   | 'MODEL_UNAVAILABLE'
   | 'DAILY_LIMIT'
   | 'TIMEOUT'
+  | 'RATE_LIMITED'
   | 'INTERNAL';
 
 export interface ErrorResponse {
