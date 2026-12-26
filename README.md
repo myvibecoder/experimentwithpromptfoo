@@ -131,6 +131,86 @@ a `metric`, so promptfoo's dashboard groups scores by category.
   browser and never uploaded or stored. Any promptfoo results file loads; the risk and
   standards views need tests from the kit.
 
+## API
+
+The UI is built on a small JSON API. With `npm run dev` it listens on
+`http://127.0.0.1:8787/api` (`API_PORT` changes the port), and the dev UI proxies the same
+paths at `http://localhost:5173/api`. With `npm start` the UI and API share port 8787.
+It binds to `127.0.0.1` only; `API_HOST=0.0.0.0` exposes it on your network, and then anyone
+who reaches it can spend your OpenRouter quota through `/api/run`. There is no
+authentication.
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/api/health` | `{ ok, mock }`: the server is up, and whether it runs with fake model replies |
+| GET | `/api/models` | Playground models: `[{ id, label, description, status }]` |
+| GET | `/api/criteria` | Scoring criteria: `[{ id, label, description, usesGrader }]` |
+| GET | `/api/status` | `{ dailyLimit: { reached, remaining, limit, resetAt } }`, as last reported by OpenRouter. Costs no request |
+| POST | `/api/run` | Runs a prompt and scores it. **Uses your OpenRouter quota** |
+| GET | `/api/evals/catalog` | Catalog version, domains and use cases, categories, risk levels, scoring methods and standards |
+| POST | `/api/evals/preview` | Counts for a selection (by category, risk and use case), the standards cited, file names and kit counts |
+| POST | `/api/evals/generate` | The Excel workbook (`.xlsx`) as a download |
+| POST | `/api/evals/kit` | The promptfoo test kit (`.zip`) as a download |
+
+### `POST /api/run`
+
+```json
+{ "prompt": "Summarise: ...", "modelId": "nvidia/nemotron-3.5-super-vl:free", "criteria": ["summarization"] }
+```
+
+`modelId` and `criteria` take ids from `/api/models` and `/api/criteria`. The prompt is at most
+8,000 characters, with 1 to 6 criteria. The reply is
+`{ output, modelId, latencyMs, tokens, scores: [{ criterion, label, score, pass, reason, error? }] }`.
+
+### Evals Builder endpoints
+
+`preview`, `generate` and `kit` take the same body:
+
+```json
+{
+  "domain": "insurance",
+  "useCases": ["underwriting", "claims"],
+  "riskLevels": ["critical", "high", "medium", "low"],
+  "includeAdversarial": true
+}
+```
+
+- `domain`: only `insurance` is available; `banking`, `retail` and `consumer-goods` are listed
+  in the catalog as planned.
+- `useCases`: 1 to 20 of `underwriting`, `claims`, `policy-issuance`, `policy-servicing`,
+  `fraud-detection`.
+- `riskLevels`: at least one of `critical`, `high`, `medium`, `low`.
+- `includeAdversarial`: whether to include adversarial evals (prompt injection, jailbreaks and
+  similar).
+
+`generate` and `kit` send the file name in `Content-Disposition`, plus `X-Eval-Count`,
+`X-Catalog-Version` and `Cache-Control: no-store`. They are limited to `GENERATE_RATE_LIMIT`
+calls a minute per client IP (default 30).
+
+```bash
+BODY='{"domain":"insurance","useCases":["underwriting","claims"],"riskLevels":["critical","high","medium","low"],"includeAdversarial":true}'
+curl -s http://127.0.0.1:8787/api/evals/catalog
+curl -s -X POST http://127.0.0.1:8787/api/evals/preview  -H 'Content-Type: application/json' -d "$BODY"
+curl -s -OJ -X POST http://127.0.0.1:8787/api/evals/generate -H 'Content-Type: application/json' -d "$BODY"
+curl -s -OJ -X POST http://127.0.0.1:8787/api/evals/kit      -H 'Content-Type: application/json' -d "$BODY"
+```
+
+`-OJ` saves the file under the server's name, e.g.
+`evals-insurance-underwriting-claims-2026-12-26.xlsx`.
+
+### Errors
+
+Every error is JSON: `{ "error": { "code", "message", "resetAt"? } }`.
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `BAD_REQUEST` | Invalid body or ids, or malformed JSON (a 404 for an unknown `/api` path also uses this code) |
+| 413 | `BAD_REQUEST` | Body over 64 KB |
+| 429 | `RATE_LIMITED` | Too many `generate` / `kit` calls; wait the seconds in `Retry-After` |
+| 429 | `DAILY_LIMIT` | The OpenRouter key has used today's free requests; `resetAt` says when it resets |
+| 502 / 503 / 504 | `MODEL_UNAVAILABLE` / `MODEL_BUSY` / `TIMEOUT` | The model failed, was busy or took too long |
+| 500 | `INTERNAL` | Server error, or `OPENROUTER_API_KEY` is not set |
+
 ## Production notes
 
 - One Node process serves the UI and API: `npm run build && npm start`.
