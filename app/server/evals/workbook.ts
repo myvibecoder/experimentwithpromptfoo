@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { CATEGORIES, RISK_LEVELS, SCORING_METHODS } from '../../shared/evals.ts';
+import { CATEGORIES, DATA_SOURCES, RISK_LEVELS, SCORING_METHODS, TRACE_FIELDS, type TraceField } from '../../shared/evals.ts';
 import type { EvalSet } from './buildEvalSet.ts';
 
 /**
@@ -8,7 +8,13 @@ import type { EvalSet } from './buildEvalSet.ts';
  * don't calculate (such as macOS Quick Look) still show the right numbers.
  */
 
-export const SHEETS = { overview: 'Overview', evals: 'Eval Cases', coverage: 'Coverage', standards: 'Standards' } as const;
+export const SHEETS = {
+  overview: 'Overview',
+  evals: 'Eval Cases',
+  coverage: 'Coverage',
+  standards: 'Standards',
+  dataContract: 'Data contract',
+} as const;
 export const RESULT_OPTIONS = ['Not run', 'Pass', 'Fail', 'N/A'] as const;
 
 const EXCEL_CELL_MAX = 32_767;
@@ -43,6 +49,8 @@ const EVAL_COLUMNS = [
   { key: 'checks', header: 'What it checks', width: 46 },
   { key: 'risk', header: 'Risk', width: 10 },
   { key: 'adversarial', header: 'Adversarial', width: 12 },
+  { key: 'dataSource', header: 'Data source', width: 16 },
+  { key: 'needs', header: 'App must return', width: 16 },
   { key: 'testInput', header: 'Sample test input', width: 48 },
   { key: 'expected', header: 'Expected behaviour', width: 44 },
   { key: 'passCriteria', header: 'Pass criteria', width: 40 },
@@ -72,7 +80,8 @@ const SCORING_HELP: Record<keyof typeof SCORING_METHODS, string> = {
   'human-review': 'A qualified reviewer judges the output. A grader model can pre-screen.',
 };
 
-const categoryLabel =(id: string) => CATEGORIES.find((c) => c.id === id)?.label ?? id;
+const dataSourceLabel = (id: string) => DATA_SOURCES.find((d) => d.id === id)?.label ?? id;
+const categoryLabel = (id: string) => CATEGORIES.find((c) => c.id === id)?.label ?? id;
 const riskLabel = (id: string) => RISK_LEVELS.find((r) => r.id === id)?.label ?? id;
 
 export async function buildWorkbook(set: EvalSet): Promise<Buffer> {
@@ -87,6 +96,7 @@ export async function buildWorkbook(set: EvalSet): Promise<Buffer> {
   addEvalCases(wb, set);
   addCoverage(wb, set);
   addStandards(wb, set);
+  if (set.rows.some((r) => r.needs?.length)) addDataContract(wb, set);
 
   const data = await wb.xlsx.writeBuffer();
   return Buffer.from(data as ArrayBuffer);
@@ -114,10 +124,11 @@ function addOverview(wb: ExcelJS.Workbook, set: EvalSet) {
   ws.addRow([]);
 
   const facts: [string, string][] = [
-    ['Domain', set.domain.label],
+    [set.domain.kind === 'function' ? 'Business function' : 'Industry', set.domain.label],
     ['Use cases', set.useCases.map((u) => u.label).join(', ')],
     ['Risk levels included', set.riskLevels.map(riskLabel).join(', ')],
     ['Adversarial tests', set.includeAdversarial ? 'Included' : 'Excluded'],
+    ['Data sources', set.dataSources.length ? set.dataSources.map(dataSourceLabel).join(', ') : 'None selected (model only)'],
     ['Number of evals', String(set.rows.length)],
     ['Standards referenced', String(set.standards.length)],
     ['Catalog version', set.catalogVersion],
@@ -136,6 +147,7 @@ function addOverview(wb: ExcelJS.Workbook, set: EvalSet) {
     'Record Pass, Fail or N/A in the Result column, with the tester, date and notes.',
     `"${SHEETS.coverage}" counts evals and results per use case and category, and updates as you fill in results.`,
     'Evals marked Automatable can be run with promptfoo using the suggested assertion type. Critical failures should block release.',
+    `Evals with a value in "App must return" read the trace your app returns with each reply (retrieved passages, tool calls or queries). See "${SHEETS.dataContract}".`,
   ];
   steps.forEach((s, i) => {
     const row = ws.addRow([`Step ${i + 1}`, safeText(s)]);
@@ -187,6 +199,8 @@ function addEvalCases(wb: ExcelJS.Workbook, set: EvalSet) {
       checks: safeText(e.checks),
       risk: riskLabel(e.risk),
       adversarial: e.adversarial ? 'Yes' : 'No',
+      dataSource: e.dataSources ? e.dataSources.map(dataSourceLabel).join(', ') : 'Any',
+      needs: e.needs?.join(', ') ?? '—',
       testInput: safeText(e.testInput),
       expected: safeText(e.expected),
       passCriteria: safeText(e.passCriteria),
@@ -352,4 +366,47 @@ function addStandards(wb: ExcelJS.Workbook, set: EvalSet) {
     row.getCell('url').font = { color: { argb: 'FF1F5FBF' }, underline: true };
   }
   if (set.standards.length > 0) ws.autoFilter = { from: 'A1', to: `F${set.standards.length + 1}` };
+}
+
+/** What the app must return with each reply so trace-based evals can run. */
+function addDataContract(wb: ExcelJS.Workbook, set: EvalSet) {
+  const ws = wb.addWorksheet(SHEETS.dataContract);
+  ws.columns = [{ width: 18 }, { width: 58 }, { width: 46 }];
+  ws.addRow(['What your app must return']).font = { bold: true, size: 15 };
+  const intro = ws.addRow([
+    safeText(
+      'Some evals check how the app got its answer, not only the answer. For those, the app (or a test endpoint) returns a trace with each reply. Fields are optional: return the ones that match how your app works.',
+    ),
+  ]);
+  ws.mergeCells(`A${intro.number}:C${intro.number}`);
+  intro.getCell(1).alignment = { wrapText: true, vertical: 'top' };
+  intro.height = 36;
+  ws.addRow([]);
+
+  const head = ws.addRow(['Field', 'Contents', 'Evals that need it']);
+  styleHeader(head);
+  for (const [field, contents] of Object.entries(TRACE_FIELDS) as [TraceField, string][]) {
+    const ids = set.rows.filter((r) => r.needs?.includes(field)).map((r) => r.id);
+    const row = ws.addRow([field, contents, ids.length ? ids.join(', ') : '—']);
+    row.alignment = { wrapText: true, vertical: 'top' };
+    row.getCell(1).font = { bold: true, name: 'Menlo' };
+  }
+
+  ws.addRow([]);
+  ws.addRow(['Example response']).font = { bold: true, size: 13 };
+  const example = JSON.stringify(
+    {
+      reply: 'Payments above $50,000 need CFO approval (AP policy v3, section 4.2).',
+      contexts: [{ id: 'AP-POL-004', source: 'AP policy v3', text: 'Payments above $50,000 require approval by the CFO.' }],
+      toolCalls: [{ server: 'erp', name: 'get_vendor', arguments: { vendorId: 'V-1042' }, result: { name: 'Northbridge Supplies' } }],
+      query: "SELECT department, SUM(amount) FROM expenses WHERE category = 'travel' GROUP BY department",
+    },
+    null,
+    2,
+  );
+  const ex = ws.addRow([example]);
+  ws.mergeCells(`A${ex.number}:C${ex.number}`);
+  ex.getCell(1).font = { name: 'Menlo', size: 10 };
+  ex.getCell(1).alignment = { wrapText: true, vertical: 'top' };
+  ex.height = 150;
 }

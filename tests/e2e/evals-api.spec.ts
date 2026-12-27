@@ -11,7 +11,13 @@ test.describe('Evals API', () => {
     expect(res.ok()).toBe(true);
     const body = await res.json();
     expect(body.version).toMatch(/^\d{4}\.\d+\.\d+$/);
-    expect(body.domains.map((d: { label: string }) => d.label)).toEqual(['Insurance', 'Banking', 'Retail', 'Consumer Goods']);
+    expect(body.domains.map((d: { label: string }) => d.label)).toEqual([
+      'Insurance',
+      'Banking',
+      'Retail',
+      'Consumer Goods',
+      'Finance, Accounting & Reporting',
+    ]);
     expect(body.domains[0].useCases.map((u: { label: string }) => u.label)).toEqual([
       'Underwriting',
       'Claims',
@@ -19,7 +25,8 @@ test.describe('Evals API', () => {
       'Policy servicing',
       'Fraud detection',
     ]);
-    expect(body.categories).toHaveLength(9);
+    expect(body.categories).toHaveLength(10);
+    expect(body.dataSources.map((d: { id: string }) => d.id)).toEqual(['rag', 'mcp', 'direct']);
     expect(body.riskLevels.map((r: { id: string }) => r.id)).toEqual(['critical', 'high', 'medium', 'low']);
   });
 

@@ -45,13 +45,14 @@ test.describe('Eval catalog', () => {
     }
   });
 
-  test('catalog info lists planned domains as unavailable', () => {
+  test('catalog info lists industries, then business functions, with planned ones unavailable', () => {
     const info = catalogInfo();
-    expect(info.domains.map((d) => [d.id, d.available])).toEqual([
-      ['insurance', true],
-      ['banking', false],
-      ['retail', false],
-      ['consumer-goods', false],
+    expect(info.domains.map((d) => [d.id, d.kind, d.available])).toEqual([
+      ['insurance', 'industry', true],
+      ['banking', 'industry', false],
+      ['retail', 'industry', false],
+      ['consumer-goods', 'industry', false],
+      ['finance', 'function', true],
     ]);
     const claims = info.domains[0].useCases.find((u) => u.id === 'claims')!;
     const expected = allEvals().filter((e) => e.id.startsWith('COM-') || e.id.startsWith('INS-GEN-') || e.id.startsWith('INS-CL-'));
@@ -85,7 +86,7 @@ test.describe('Request validation', () => {
     const v = validateRequest({ ...base, useCases: ['claims', 'underwriting', 'claims'], riskLevels: ['low', 'critical', 'low'] });
     expect(v).toEqual({
       ok: true,
-      value: { domain: 'insurance', useCases: ['underwriting', 'claims'], riskLevels: ['critical', 'low'], includeAdversarial: true },
+      value: { domain: 'insurance', useCases: ['underwriting', 'claims'], riskLevels: ['critical', 'low'], includeAdversarial: true, dataSources: [] },
     });
   });
 });
@@ -190,8 +191,8 @@ test.describe('Workbook', () => {
     const ws = wb.getWorksheet(SHEETS.coverage)!;
     const uwRow = ws.getRow(3);
     expect(uwRow.getCell(1).value).toBe('Underwriting');
-    const total = uwRow.getCell(11).value as ExcelJS.CellFormulaValue;
-    expect(total.formula).toBe('SUM(B3:J3)');
+    const total = uwRow.getCell(12).value as ExcelJS.CellFormulaValue;
+    expect(total.formula).toBe('SUM(B3:K3)');
     expect(total.result).toBe(set.rows.filter((r) => r.appliesTo.includes('Underwriting')).length);
     const first = uwRow.getCell(2).value as ExcelJS.CellFormulaValue;
     expect(first.formula).toContain(`'${SHEETS.evals}'!$C$2:$C$${set.rows.length + 1}`);

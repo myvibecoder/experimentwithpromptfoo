@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CatalogInfo, DomainId, EvalSetPreview, EvalSetRequest, RiskLevel } from '../../../shared/evals.ts';
+import type { CatalogInfo, DataSourceId, DomainInfo, DomainId, EvalSetPreview, EvalSetRequest, RiskLevel } from '../../../shared/evals.ts';
 import { ApiError, generateEvalSet, generateKit, getCatalog, previewEvalSet } from '../api.ts';
 import { PreviewPanel, type PreviewState } from './PreviewPanel.tsx';
 
@@ -33,6 +33,7 @@ export function EvalsBuilder() {
   const [useCases, setUseCases] = useState<string[]>([]);
   const [riskLevels, setRiskLevels] = useState<RiskLevel[]>(['critical', 'high', 'medium', 'low']);
   const [includeAdversarial, setIncludeAdversarial] = useState(true);
+  const [dataSources, setDataSources] = useState<DataSourceId[]>([]);
 
   const [preview, setPreview] = useState<PreviewState>({ kind: 'empty' });
   const [generate, setGenerate] = useState<GenerateState>({ kind: 'idle' });
@@ -60,7 +61,7 @@ export function EvalsBuilder() {
 
   useEffect(() => () => generateAbort.current?.abort(), []);
 
-  const request: EvalSetRequest = { domain, useCases, riskLevels, includeAdversarial };
+  const request: EvalSetRequest = { domain, useCases, riskLevels, includeAdversarial, dataSources };
   const requestKey = JSON.stringify(request);
   const ready = useCases.length > 0 && riskLevels.length > 0;
 
@@ -124,26 +125,32 @@ export function EvalsBuilder() {
     <div className="builder">
       <section className="panel input-panel" aria-label="Eval set options">
         <fieldset className="fieldset">
-          <legend className="field-label">1. Industry domain</legend>
-          <div className="domain-grid">
-            {catalog.domains.map((d) => (
-              <label key={d.id} className={`domain-card${d.id === domain ? ' selected' : ''}${d.available ? '' : ' disabled'}`}>
-                <input
-                  type="radio"
-                  name="domain"
-                  value={d.id}
-                  checked={d.id === domain}
-                  disabled={!d.available}
-                  onChange={() => {
-                    setDomain(d.id);
-                    setUseCases([]);
-                  }}
-                />
-                <span className="option-label">{d.label}</span>
-                <span className="option-desc">{d.available ? d.description : 'Coming soon'}</span>
-              </label>
-            ))}
-          </div>
+          <legend className="field-label">1. Industry or business function</legend>
+          {(
+            [
+              ['industry', 'Industries'],
+              ['function', 'Business functions (any industry)'],
+            ] as const
+          ).map(([kind, title]) => (
+            <div key={kind} className="domain-group" role="group" aria-label={title}>
+              <span className="group-title">{title}</span>
+              <div className="domain-grid">
+                {catalog.domains
+                  .filter((d) => d.kind === kind)
+                  .map((d) => (
+                    <DomainCard
+                      key={d.id}
+                      domain={d}
+                      selected={d.id === domain}
+                      onSelect={() => {
+                        setDomain(d.id);
+                        setUseCases([]);
+                      }}
+                    />
+                  ))}
+              </div>
+            </div>
+          ))}
         </fieldset>
 
         <fieldset className="fieldset">
@@ -178,7 +185,27 @@ export function EvalsBuilder() {
         </fieldset>
 
         <fieldset className="fieldset">
-          <legend className="field-label">3. Options</legend>
+          <legend className="field-label">3. How does your app get its data?</legend>
+          <span className="hint" id="source-hint">
+            Tick each way your app gets data. Each adds evals for it. Leave all unticked if it only uses the model.
+          </span>
+          <div className="check-list" aria-describedby="source-hint">
+            {catalog.dataSources.map((d) => (
+              <label key={d.id} className="check-option">
+                <input type="checkbox" checked={dataSources.includes(d.id)} onChange={() => setDataSources(toggle(dataSources, d.id))} />
+                <span>
+                  <span className="option-label">
+                    {d.label} <span className="count-tag">+{d.evalCount} evals</span>
+                  </span>
+                  <span className="option-desc">{d.description}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset className="fieldset">
+          <legend className="field-label">4. Options</legend>
           <div className="risk-row" role="group" aria-label="Risk levels">
             {catalog.riskLevels.map((r) => (
               <label key={r.id} className={`risk-chip risk-${r.id}`} title={r.description}>
@@ -240,5 +267,15 @@ export function EvalsBuilder() {
         </div>
       </section>
     </div>
+  );
+}
+
+function DomainCard({ domain, selected, onSelect }: { domain: DomainInfo; selected: boolean; onSelect: () => void }) {
+  return (
+    <label className={`domain-card${selected ? ' selected' : ''}${domain.available ? '' : ' disabled'}`}>
+      <input type="radio" name="domain" value={domain.id} checked={selected} disabled={!domain.available} onChange={onSelect} />
+      <span className="option-label">{domain.label}</span>
+      <span className="option-desc">{domain.available ? domain.description : 'Coming soon'}</span>
+    </label>
   );
 }

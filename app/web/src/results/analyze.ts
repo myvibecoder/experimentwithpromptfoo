@@ -14,6 +14,8 @@ export interface ResultRow {
   category: string | null;
   useCases: string[];
   standards: string[];
+  /** Data sources the test covers (rag, mcp, direct); empty for tests that always apply. */
+  dataSources: string[];
   adversarial: boolean;
   status: Status;
   reason: string;
@@ -48,6 +50,8 @@ export interface Analysis {
   byCategory: Group[];
   byUseCase: Group[];
   byStandard: Group[];
+  /** Only tests for a data source (RAG, MCP tools, direct connection). */
+  byDataSource: Group[];
   byProvider: Group[];
   issues: ResultRow[];
 }
@@ -89,6 +93,7 @@ export function toRow(r: Json): ResultRow {
     category: str(meta.category) || null,
     useCases: strList(meta.useCases),
     standards: strList(meta.standards),
+    dataSources: strList(meta.dataSources),
     adversarial: meta.adversarial === true || meta.adversarial === 'true',
     status,
     reason: status === 'pass' ? str(grading?.reason) : str(r.error) || str(grading?.reason),
@@ -136,6 +141,7 @@ export function analyze(data: unknown, catalog?: CatalogInfo | null): Analysis {
   const categoryLabels = new Map(catalog?.categories.map((c) => [c.id, c.label]) ?? []);
   const riskLabels = new Map(catalog?.riskLevels.map((r) => [r.id, r.label]) ?? []);
   const standardNames = new Map(catalog?.standards.map((s) => [s.id, s.name]) ?? []);
+  const dataSourceLabels = new Map(catalog?.dataSources.map((d) => [d.id, d.label]) ?? []);
   const NONE = '(not set)';
   const label = (m: Map<string, string>) => (k: string) => (k === NONE ? NONE : (m.get(k) ?? k));
 
@@ -178,6 +184,12 @@ export function analyze(data: unknown, catalog?: CatalogInfo | null): Analysis {
     byCategory: group(rows, (r) => [r.category ?? NONE], label(categoryLabels), catalog?.categories.map((c) => c.id)),
     byUseCase: group(rows, (r) => (r.useCases.length ? r.useCases : [NONE]), label(useCaseLabels), [...useCaseLabels.keys()]),
     byStandard: group(rows.filter((r) => r.standards.length), (r) => r.standards, label(standardNames)),
+    byDataSource: group(
+      rows.filter((r) => r.dataSources.length),
+      (r) => r.dataSources,
+      label(dataSourceLabels),
+      [...dataSourceLabels.keys()],
+    ),
     byProvider: group(rows, (r) => [r.provider], (k) => k),
     issues,
   };

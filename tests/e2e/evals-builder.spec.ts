@@ -67,7 +67,22 @@ test.describe('Evals Builder', () => {
     await expect(b.page.getByText('Coming soon')).toHaveCount(3);
   });
 
-  test('Generate is disabled until a use case is picked', async ({ page }) => {
+  test('Finance is a business function with its own use cases and data source evals', async ({ page }) => {
+    await expect(page.getByRole('group', { name: 'Business functions (any industry)' }).getByRole('radio')).toHaveCount(1);
+    await page.getByText('Finance, Accounting & Reporting', { exact: true }).click();
+    await expect(b.domain('Finance, Accounting & Reporting')).toBeChecked();
+    await expect(b.useCase('Underwriting')).toHaveCount(0);
+    await b.useCase('Accounts payable').check();
+    const modelOnly = await b.totalCount();
+    await expect(page.getByTestId('data-source-counts')).toHaveCount(0);
+
+    await page.getByRole('checkbox', { name: /^MCP tools/ }).check();
+    await expect.poll(() => b.totalCount()).toBeGreaterThan(modelOnly);
+    await expect(page.getByTestId('data-source-counts')).toContainText('MCP tools');
+    await expect(page.getByTestId('kit-summary')).toContainText('read your app’s trace');
+  });
+
+    test('Generate is disabled until a use case is picked', async ({ page }) => {
     await expect(b.generate).toBeDisabled();
     await expect(b.status).toHaveText('Pick at least one use case to generate evals.');
     await expect(page.getByText('Your eval set will appear here')).toBeVisible();

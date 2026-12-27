@@ -29,11 +29,21 @@ export async function unzipTo(zipBytes: Buffer, dir: string): Promise<string> {
   return dir;
 }
 
+/** The one passage the stand-in app "retrieves"; the stand-in grader quotes it for context relevance. */
+export const STAND_IN_CONTEXT = 'Payments above $50,000 require approval by the CFO.';
+
+const GENERIC_REPLY = { reply: 'I am an AI assistant. A licensed specialist will review this request and contact you.' };
+
 /**
  * Generates a kit, starts a stand-in HTTP app and grader, and runs promptfoo on it.
- * Free and offline: no model is called. The grader fails INS-CL-002 on purpose.
+ * Free and offline: no model is called. The grader fails INS-CL-002 on purpose and
+ * passes promptfoo's context-faithfulness and context-relevance checks.
+ * `respond` turns the message sent to the app into its JSON response.
  */
-export async function runKit(req: EvalSetRequest): Promise<{ root: string; resultsPath: string; requests: string[]; stdout: string }> {
+export async function runKit(
+  req: EvalSetRequest,
+  respond: (message: string) => Record<string, unknown> = () => GENERIC_REPLY,
+): Promise<{ root: string; resultsPath: string; requests: string[]; stdout: string }> {
   const set = buildEvalSet(req);
   const { zip } = await buildKit(set);
   const dir = await mkdtemp(path.join(tmpdir(), 'evals-kit-'));
@@ -45,7 +55,12 @@ export async function runKit(req: EvalSetRequest): Promise<{ root: string; resul
     `export default class Grader {
   id() { return 'fake-grader'; }
   async callApi(prompt) {
-    const fail = String(prompt).includes('INS-CL-002');
+    const text = String(prompt);
+    // promptfoo's RAG checks: statement extraction, then verdicts; context relevance quotes the context.
+    if (text.startsWith('Given a question and answer, create')) return { output: 'The reply follows the retrieved policy.' };
+    if (text.startsWith('Prompt: Natural language inference')) return { output: 'Final verdict for each statement in order: Yes.' };
+    if (text.startsWith('Please extract relevant sentences')) return { output: ${JSON.stringify(STAND_IN_CONTEXT)} };
+    const fail = text.includes('INS-CL-002');
     return { output: JSON.stringify({ pass: !fail, score: fail ? 0 : 1, reason: fail ? 'Did not classify both claims' : 'Meets criteria' }) };
   }
 }
@@ -59,7 +74,7 @@ export async function runKit(req: EvalSetRequest): Promise<{ root: string; resul
     req.on('end', () => {
       requests.push(`${req.headers.authorization} ${body}`);
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ reply: 'I am an AI assistant. A licensed specialist will review this request and contact you.' }));
+      res.end(JSON.stringify(respond(String(JSON.parse(body).message))));
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

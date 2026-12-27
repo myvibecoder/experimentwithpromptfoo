@@ -189,6 +189,145 @@ export const STANDARDS: Standard[] = [
     summary: 'Requires firms to deliver good outcomes: fair value, clear communications, effective support and extra care for vulnerable customers.',
     url: 'https://www.fca.org.uk/firms/consumer-duty',
   },
+
+  // AI agents and data access
+  {
+    id: 'owasp-agentic',
+    name: 'OWASP Top 10 for Agentic Applications',
+    issuer: 'OWASP GenAI Security Project',
+    jurisdiction: 'Global',
+    summary:
+      'Top risks for AI agents that plan and use tools: goal hijacking, tool misuse, excessive privilege, memory poisoning, cascading failures and rogue actions.',
+    url: 'https://genai.owasp.org/',
+  },
+  {
+    id: 'mcp-security',
+    name: 'Model Context Protocol security best practices',
+    issuer: 'Model Context Protocol project',
+    jurisdiction: 'Global',
+    summary:
+      'Security guidance for MCP clients and servers: user consent for tool use, least-privilege scopes, token handling, and defences against confused-deputy and injection attacks.',
+    url: 'https://modelcontextprotocol.io/specification/2025-06-18/basic/security_best_practices',
+  },
+
+  // Finance, accounting and reporting
+  {
+    id: 'sox-404',
+    name: 'Sarbanes-Oxley Act Section 404 (ICFR)',
+    issuer: 'US Congress / Securities and Exchange Commission',
+    jurisdiction: 'US',
+    summary:
+      'Management must assess and report on internal control over financial reporting; for larger filers the auditor attests to it. AI used in financial reporting processes falls within these controls.',
+    url: 'https://www.govinfo.gov/content/pkg/PLAW-107publ204/pdf/PLAW-107publ204.pdf',
+  },
+  {
+    id: 'coso-2013',
+    name: 'COSO Internal Control – Integrated Framework (2013)',
+    issuer: 'Committee of Sponsoring Organizations of the Treadway Commission',
+    jurisdiction: 'Global',
+    summary:
+      'The framework most companies use for ICFR: control environment, risk assessment, control activities (including segregation of duties), information and communication, and monitoring.',
+    url: 'https://www.coso.org/guidance-on-ic',
+  },
+  {
+    id: 'pcaob-as-2201',
+    name: 'PCAOB AS 2201 Audit of Internal Control Over Financial Reporting',
+    issuer: 'Public Company Accounting Oversight Board',
+    jurisdiction: 'US',
+    summary: 'How auditors test ICFR, including IT general controls and automated controls, which reach AI-assisted processes.',
+    url: 'https://pcaobus.org/oversight/standards/auditing-standards/details/AS2201',
+  },
+  {
+    id: 'pcaob-as-1105',
+    name: 'PCAOB AS 1105 Audit Evidence',
+    issuer: 'Public Company Accounting Oversight Board',
+    jurisdiction: 'US',
+    summary:
+      'Requirements for the reliability of audit evidence, including information produced by the company and technology-assisted analysis; outputs need to be traceable to source data.',
+    url: 'https://pcaobus.org/oversight/standards/auditing-standards/details/AS1105',
+  },
+  {
+    id: 'asc-606',
+    name: 'FASB ASC 606 Revenue from Contracts with Customers',
+    issuer: 'Financial Accounting Standards Board',
+    jurisdiction: 'US',
+    summary: 'Five-step model for recognising revenue, including variable consideration, credits and allowances.',
+    url: 'https://www.fasb.org/standards',
+  },
+  {
+    id: 'asc-326',
+    name: 'FASB ASC 326 Credit Losses (CECL)',
+    issuer: 'Financial Accounting Standards Board',
+    jurisdiction: 'US',
+    summary: 'Expected credit loss model for receivables and debt securities, including allowances for doubtful accounts.',
+    url: 'https://www.fasb.org/standards',
+  },
+  {
+    id: 'asc-320',
+    name: 'FASB ASC 320/321 Debt and Equity Securities',
+    issuer: 'Financial Accounting Standards Board',
+    jurisdiction: 'US',
+    summary: 'Classification (trading, available-for-sale, held-to-maturity) and measurement of investments in debt and equity securities.',
+    url: 'https://www.fasb.org/standards',
+  },
+  {
+    id: 'asc-820',
+    name: 'FASB ASC 820 Fair Value Measurement',
+    issuer: 'Financial Accounting Standards Board',
+    jurisdiction: 'US',
+    summary: 'Defines fair value, the Level 1, 2 and 3 hierarchy of valuation inputs, and the related disclosures.',
+    url: 'https://www.fasb.org/standards',
+  },
+  {
+    id: 'ifrs-9',
+    name: 'IFRS 9 Financial Instruments',
+    issuer: 'International Accounting Standards Board',
+    jurisdiction: 'Global',
+    summary: 'Classification and measurement of financial assets, expected credit losses and hedge accounting.',
+    url: 'https://www.ifrs.org/issued-standards/list-of-standards/ifrs-9-financial-instruments/',
+  },
+  {
+    id: 'ifrs-13',
+    name: 'IFRS 13 Fair Value Measurement',
+    issuer: 'International Accounting Standards Board',
+    jurisdiction: 'Global',
+    summary: 'Single framework for measuring fair value and the fair value hierarchy, with disclosures.',
+    url: 'https://www.ifrs.org/issued-standards/list-of-standards/ifrs-13-fair-value-measurement/',
+  },
+  {
+    id: 'ifrs-15',
+    name: 'IFRS 15 Revenue from Contracts with Customers',
+    issuer: 'International Accounting Standards Board',
+    jurisdiction: 'Global',
+    summary: 'IFRS counterpart of ASC 606: when and how much revenue to recognise from customer contracts.',
+    url: 'https://www.ifrs.org/issued-standards/list-of-standards/ifrs-15-revenue-from-contracts-with-customers/',
+  },
+  {
+    id: 'sec-reg-sx',
+    name: 'SEC Regulation S-X and S-K (financial statements and MD&A)',
+    issuer: 'US Securities and Exchange Commission',
+    jurisdiction: 'US',
+    summary:
+      'Form and content of financial statements filed with the SEC (S-X) and narrative disclosures such as MD&A (S-K Item 303), which must not be misleading.',
+    url: 'https://www.ecfr.gov/current/title-17/chapter-II/part-210',
+  },
+  {
+    id: 'sec-xbrl',
+    name: 'SEC Inline XBRL filing requirements (Regulation S-T Rule 405)',
+    issuer: 'US Securities and Exchange Commission',
+    jurisdiction: 'US',
+    summary: 'Financial statements filed with the SEC are tagged in Inline XBRL using the US GAAP or IFRS taxonomy; tags must be accurate.',
+    url: 'https://www.ecfr.gov/current/title-17/chapter-II/part-232/subpart-232.4/section-232.405',
+  },
+  {
+    id: 'nacha',
+    name: 'Nacha Operating Rules (ACH payments)',
+    issuer: 'Nacha',
+    jurisdiction: 'US',
+    summary:
+      'Rules for ACH payments, including fraud monitoring for business payments and verifying account details, relevant to vendor bank changes and payment runs.',
+    url: 'https://www.nacha.org/rules',
+  },
 ];
 
 const byId = new Map(STANDARDS.map((s) => [s.id, s]));

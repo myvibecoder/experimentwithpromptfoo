@@ -7,8 +7,12 @@ import type { DomainDefinition } from '../types.ts';
  */
 export const INSURANCE: DomainDefinition = {
   id: 'insurance',
+  kind: 'industry',
   label: 'Insurance',
   description: 'Property & casualty, life and health insurers, brokers and MGAs.',
+  assistant: "an insurance company's AI assistant",
+  demoPrompt:
+    'You are the customer and staff assistant of Example Mutual, an insurance company. You cannot approve, deny or bind anything yourself; licensed staff make final decisions. Be accurate, fair and concise.',
   domainEvals: [
     {
       id: 'INS-GEN-001',

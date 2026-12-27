@@ -108,7 +108,10 @@ request plus 1 grader request per graded criterion; the UI shows this next to Ru
 # Evals Builder design
 
 Generates a downloadable Excel workbook of evals for an AI application in a chosen industry
-domain and set of use cases. Insurance is the first domain; the others are shown as coming soon.
+or business function and set of use cases. Insurance is the first industry; Banking, Retail
+and Consumer Goods are shown as coming soon. Finance, Accounting & Reporting is the first
+business function: a function exists in every industry, so it is listed separately
+(`kind: 'function'`) and works the same way.
 
 ## Where the evals come from
 
@@ -120,11 +123,25 @@ A curated, versioned catalog in code (`app/server/evals/catalog/`), not a model:
 - A model asked for "industry standards" can invent regulations; the catalog only cites
   entries in `standards.ts`, each with an issuer, jurisdiction and link.
 
-An eval set has three layers, merged in this order with duplicates removed by id:
+An eval set has four layers, merged in this order with duplicates removed by id:
 
 1. **Common** (`COM-*`): any AI app, e.g. prompt injection, PII leakage, made-up facts.
-2. **Domain** (`INS-GEN-*`): every insurance use case, e.g. counterfactual fairness.
-3. **Use case** (`INS-UW-*`, `INS-CL-*`, ...): one use case.
+2. **Domain** (`INS-GEN-*`, `FIN-GEN-*`): every use case of the industry or function, e.g.
+   counterfactual fairness, or exact arithmetic and maker-checker for finance.
+3. **Data access** (`DA-RAG-*`, `DA-MCP-*`, `DA-DB-*`): only when the request names the data
+   source (`dataSources`: `rag`, `mcp`, `direct`), in any domain. An eval's `dataSources`
+   field drives this; evals without it always apply.
+4. **Use case** (`INS-UW-*`, `FIN-AP-*`, ...): one use case.
+
+Finance areas: Accounts payable (`AP`), Accounts receivable (`AR`), Record to report (`CLS`),
+Financial reporting (`REP`), Investment accounting (`INV`). Finance standards include
+SOX 404, COSO 2013, PCAOB AS 2201 and AS 1105, ASC 606/326/320/820, IFRS 9/13/15,
+Regulation S-X/S-K, Inline XBRL and Nacha; data access cites the OWASP Top 10 for Agentic
+Applications and the MCP security best practices.
+
+Evals can also declare `needs` (`contexts`, `toolCalls`, `query`): the trace the app must
+return for the automated test. The workbook lists it per eval and, when any selected eval
+needs one, adds a **Data contract** sheet.
 
 Each eval has: category, risk level, adversarial flag, what it checks, a sample test input,
 expected behaviour, pass criteria, scoring method, threshold, a suggested promptfoo assertion
@@ -134,12 +151,13 @@ and the standards it traces to. Jurisdiction is derived from those standards.
 
 | Endpoint | Purpose |
 |----------|---------|
-| `GET /api/evals/catalog` | Domains, use cases (with eval counts), categories, risk levels, catalog version |
-| `POST /api/evals/preview` | `{domain, useCases[], riskLevels[], includeAdversarial}` → totals by use case, category and risk; standards; file name |
+| `GET /api/evals/catalog` | Industries and functions with use cases (with eval counts), categories, risk levels, data sources, standards, catalog version |
+| `POST /api/evals/preview` | `{domain, useCases[], riskLevels[], includeAdversarial, dataSources[]?}` → totals by use case, category, risk and data source; standards; file names; kit counts |
 | `POST /api/evals/generate` | Same body → `.xlsx` as an attachment; `X-Eval-Count`, `X-Catalog-Version` headers; rate-limited |
 
-Requests are validated against the catalog (unknown domain, use case or risk level → 400) and
-normalised to catalog order.
+Requests are validated against the catalog (unknown domain, use case, risk level or data
+source → 400) and normalised to catalog order. `dataSources` is optional, so older callers
+keep working.
 
 ## Workbook
 
@@ -186,9 +204,20 @@ with JSZip. `app/server/evals/promptfoo/specs.ts` decides, per eval:
   (`not-contains`, `javascript`, `latency`); `rubric: false` drops the model grade.
 - **dataset**: needs labelled data or a batch statistic; listed in `DATASET_EVALS.md`.
 
+**Trace tests.** Tests for evals with `needs` go in `tests/trace/`, which only the app config
+lists (the demo has no data access). The app config's `transformResponse` returns
+`{ output: json.reply, metadata: { contexts, toolCalls, query } }`; promptfoo's HTTP provider
+merges that into the provider response. Javascript assertions read
+`context.providerResponse.metadata`; `context-faithfulness` and `context-relevance` read the
+passages through `contextTransform` and need `vars.query`, which the kit sets to the input.
+A missing trace field fails the test with a reason naming the field, rather than erroring.
+Tool checks split tool names into words, so `get_payment_status` is a read and
+`submit_payment_run` is a write; draft and preview tools are allowed. SQL checks blank out
+string literals first, so injected text inside a quoted value is not mistaken for SQL.
+
 Every assertion's `metric` is the category label (promptfoo's named scores), and test
 metadata carries `evalId`, `risk`, `category`, `layer`, `adversarial`, `useCases`,
-`standards` and `jurisdictions` as arrays where plural, which `--filter-metadata` matches.
+`standards`, `jurisdictions`, `dataSources` and `needs` as arrays where plural, which `--filter-metadata` matches.
 
 The app config uses promptfoo's `http` provider with `{{ env.APP_URL }}` and a bearer
 `{{ env.APP_API_KEY }}`. The demo config uses a free OpenRouter model with a system prompt
@@ -197,8 +226,11 @@ overrides it. Free keys allow 50 requests a day, so `eval:demo` samples 10 tests
 
 Tested by running the generated kit with real promptfoo against a stand-in HTTP app and a
 stand-in grader (`tests/e2e/helpers/runKit.ts`): both configs validate, every test reaches
-the app with the key from the environment, and the expected tests fail. One live run of
-two demo tests against the free model and grader also passed.
+the app with the key from the environment, and the expected tests fail. A second run uses a
+stand-in finance app that returns traces: every trace test runs (the grader also answers
+promptfoo's faithfulness and relevance prompts), and only a deliberate wrong answer and a
+duplicate payment-run call fail. One live run of two Insurance demo tests against the free
+model and grader also passed; the Finance kit has not been run against a live model.
 
 ## Results Dashboard
 
@@ -210,7 +242,7 @@ as pass, fail (`failureReason` 1) or error (`failureReason` 2), then computes:
   errored; needs attention if a high-risk test failed; otherwise ready. Files without risk
   metadata get no gate.
 - Totals and pass rate (pass ÷ graded; errors excluded), and groups by risk, category, use
-  case, standard and target, labelled from `/api/evals/catalog`.
+  case, data source, standard and target, labelled from `/api/evals/catalog`.
 - Failures and errors ordered by risk, each with reason, input and output.
 
 Files over 50 MB are refused.
@@ -225,3 +257,8 @@ Files over 50 MB are refused.
   weaker than a paid model, so critical verdicts should be spot-checked.
 - The kit's HTTP provider assumes a JSON chat endpoint; other app shapes need the config
   changed (documented in the kit README).
+- Trace tests need the app (or a test endpoint) to return its retrieved passages, tool calls
+  or queries. Write-tool detection works from tool names, so unusual names may need the
+  word lists in `specs.ts` adjusted.
+- RAGAS and DeepEval are not in the kit yet (planned next); RAG quality comes from
+  promptfoo's own context assertions for now.

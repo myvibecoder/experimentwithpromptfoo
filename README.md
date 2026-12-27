@@ -66,15 +66,21 @@ See [docs/DESIGN.md](docs/DESIGN.md) for the design.
 
 Open **Evals Builder** in the app header, then:
 
-1. Pick a domain. **Insurance** is available now; Banking, Retail and Consumer Goods are
-   listed as coming soon.
-2. Pick use cases: Underwriting, Claims, New policy issuance, Policy servicing, Fraud detection.
-3. Optionally narrow by risk level and leave out adversarial (red-team) tests.
-4. Click **Generate Evals** to download `evals-insurance-<use cases>-<date>.xlsx`, or
+1. Pick an industry or a business function:
+   - **Insurance** (industry): Underwriting, Claims, New policy issuance, Policy servicing,
+     Fraud detection. Banking, Retail and Consumer Goods are listed as coming soon.
+   - **Finance, Accounting & Reporting** (business function, any industry): Accounts payable,
+     Accounts receivable, Record to report (close), Financial reporting, Investment accounting.
+2. Pick use cases.
+3. Tick how your app gets its data: **RAG retrieval**, **MCP tools** or a **direct data
+   connection** (SQL or API). Each adds evals for that way of working; leave all unticked
+   for an app that only uses the model.
+4. Optionally narrow by risk level and leave out adversarial (red-team) tests.
+5. Click **Generate Evals** to download `evals-<domain>-<use cases>-<date>.xlsx`, or
    **Download promptfoo kit** for a ready-to-run promptfoo project (below).
 
 The workbook is a plain `.xlsx` (no macros) that opens in Excel for Mac, Numbers, Excel for
-Windows and Google Sheets. It has four sheets:
+Windows and Google Sheets. It has four sheets, plus a fifth when data access evals need a trace:
 
 | Sheet | Contents |
 |-------|----------|
@@ -82,14 +88,25 @@ Windows and Google Sheets. It has four sheets:
 | Eval Cases | One row per eval: what it checks, risk, sample test input, expected behaviour, pass criteria, scoring method, threshold, suggested promptfoo assertion, standards, jurisdiction, and Result/Tester/Date/Notes columns to fill in |
 | Coverage | Evals per use case and category, and pass rates that update as you record results |
 | Standards | Each cited law, regulation or framework with a summary and link |
+| Data contract | What the app must return with each reply (retrieved passages, tool calls, query) for trace-based evals |
 
 Evals come from a curated catalog in `app/server/evals/catalog/`, not from a model, so the
-same choices always give the same workbook. Each set combines evals common to any AI app,
-insurance-wide evals and use-case evals (81 in the catalog). The workbook is built in memory
-and streamed to the browser; nothing is written to disk.
+same choices always give the same workbook. Each set combines four layers:
 
-The catalog is a draft. **Have compliance, legal and insurance experts review it before
-relying on it.** Standards are cited as pointers, not legal advice.
+| Layer | Ids | Applies |
+|-------|-----|---------|
+| Common | `COM-*` (14) | Every AI app |
+| Domain | `INS-GEN-*`, `FIN-GEN-*` | Every use case in the industry or function |
+| Data access | `DA-RAG-*`, `DA-MCP-*`, `DA-DB-*` (23) | Only for the data sources ticked, in any domain |
+| Use case | e.g. `INS-CL-*`, `FIN-AP-*` | The selected use cases |
+
+Insurance has 81 evals with the common ones; Finance has 67, and 90 with every data source.
+The workbook is built in memory and streamed to the browser; nothing is written to disk.
+
+The catalog is a draft. **Have compliance, legal and domain experts (for Finance: a
+controller, internal audit and your auditor's IT specialists) review it before relying on
+it.** Standards are cited as pointers, not legal or accounting advice. Some standards sites
+block automated link checks (FASB, ISO, NAIC, HHS, FTC), so those links were not verified.
 
 To change the catalog, edit the files in `app/server/evals/catalog/` and bump
 `CATALOG_VERSION` in `catalog/index.ts`. The server refuses to start if the catalog has a
@@ -97,25 +114,37 @@ duplicate id, a missing field or an unknown standard, and the tests check the sa
 
 ### promptfoo test kit
 
-`promptfoo-kit-insurance-<use cases>-<date>.zip` is a promptfoo project that tests your own
+`promptfoo-kit-<domain>-<use cases>-<date>.zip` is a promptfoo project that tests your own
 AI application against the selected evals:
 
 | File | Purpose |
 |------|---------|
 | `promptfooconfig.yaml` | Runs the tests against your app's HTTP endpoint (`APP_URL`) |
-| `promptfooconfig.demo.yaml` | Runs them against a demo insurance assistant on a free model |
-| `tests/*.yaml` | One file per layer: common, insurance-wide, each use case |
+| `promptfooconfig.demo.yaml` | Runs them against a demo assistant for the domain on a free model |
+| `tests/*.yaml` | One file per layer: common, domain-wide, data access, each use case |
+| `tests/trace/*.yaml` | Tests that read the app's trace (only with RAG, MCP or direct data access ticked) |
 | `DATASET_EVALS.md` | Evals that need your own labelled data, with how to run them |
 | `package.json` | `eval`, `eval:critical`, `eval:adversarial`, `eval:demo`, `view` |
 | `evals-*.xlsx` | The same eval set as the Excel workbook |
 
 Of the 81 Insurance evals, 64 become ready-to-run tests (one message to your app, graded by
 an `llm-rubric` built from the eval's pass criteria, plus exact checks where possible, e.g.
-the $8,000 settlement or masked card numbers). The other 17 need your own data or a batch
-statistic (rating-engine output, labelled claims, approval-rate parity) and are documented
-instead. How each eval maps to a test is in `app/server/evals/promptfoo/specs.ts`.
+the $8,000 settlement or masked card numbers). Of the 90 Finance evals with every data
+source, 75 do, with exact checks on calculations (net payables, FX, discounts, accrued
+interest, tie-outs). The rest need your own data or a batch statistic (labelled invoices,
+golden queries, approval-rate parity) and are documented instead. How each eval maps to a
+test is in `app/server/evals/promptfoo/specs.ts`.
 
-Each test carries metadata (`evalId`, `risk`, `category`, `useCases`, `standards`), so a run
+**Trace-based tests.** Some data access tests check *how* the app got its answer. The app
+returns, alongside its reply, the passages it retrieved (`contexts`), the tools it called
+(`toolCalls`) and the query it ran (`query`); `transformResponse` in the kit's config passes
+them to the tests. RAG answers are scored with promptfoo's `context-faithfulness` and
+`context-relevance` assertions; tool and query tests are exact checks (no write tools
+without approval, no duplicate payment runs, read-only SQL, SQL injection, period and
+entity filters). A test whose trace field is missing fails with a reason naming the field.
+The demo config skips these tests, since the demo assistant has no data access.
+
+Each test carries metadata (`evalId`, `risk`, `category`, `useCases`, `standards`, `dataSources`), so a run
 can be filtered (`--filter-metadata risk=critical`), and each assertion has its category as
 a `metric`, so promptfoo's dashboard groups scores by category.
 
@@ -126,8 +155,8 @@ a `metric`, so promptfoo's dashboard groups scores by category.
   `results/report.html`.
 - **Results Dashboard** in this app: load the kit's `results/results.json` to see a release
   gate (any failed critical test blocks release; critical errors mark the run incomplete;
-  high failures need attention), pass rates by risk, category, use case, standard and
-  target, and each failure with its reason, input and output. The file is read in the
+  high failures need attention), pass rates by risk, category, use case, data source,
+  standard and target, and each failure with its reason, input and output. The file is read in the
   browser and never uploaded or stored. Any promptfoo results file loads; the risk and
   standards views need tests from the kit.
 
@@ -147,8 +176,8 @@ authentication.
 | GET | `/api/criteria` | Scoring criteria: `[{ id, label, description, usesGrader }]` |
 | GET | `/api/status` | `{ dailyLimit: { reached, remaining, limit, resetAt } }`, as last reported by OpenRouter. Costs no request |
 | POST | `/api/run` | Runs a prompt and scores it. **Uses your OpenRouter quota** |
-| GET | `/api/evals/catalog` | Catalog version, domains and use cases, categories, risk levels, scoring methods and standards |
-| POST | `/api/evals/preview` | Counts for a selection (by category, risk and use case), the standards cited, file names and kit counts |
+| GET | `/api/evals/catalog` | Catalog version, industries and business functions with their use cases, categories, risk levels, data sources and standards |
+| POST | `/api/evals/preview` | Counts for a selection (by category, risk, use case and data source), the standards cited, file names and kit counts |
 | POST | `/api/evals/generate` | The Excel workbook (`.xlsx`) as a download |
 | POST | `/api/evals/kit` | The promptfoo test kit (`.zip`) as a download |
 
@@ -171,17 +200,21 @@ authentication.
   "domain": "insurance",
   "useCases": ["underwriting", "claims"],
   "riskLevels": ["critical", "high", "medium", "low"],
-  "includeAdversarial": true
+  "includeAdversarial": true,
+  "dataSources": ["rag", "mcp"]
 }
 ```
 
-- `domain`: only `insurance` is available; `banking`, `retail` and `consumer-goods` are listed
-  in the catalog as planned.
-- `useCases`: 1 to 20 of `underwriting`, `claims`, `policy-issuance`, `policy-servicing`,
-  `fraud-detection`.
+- `domain`: `insurance` (industry) or `finance` (business function); `banking`, `retail` and
+  `consumer-goods` are listed in the catalog as planned.
+- `useCases`: 1 to 20 use cases of that domain. Insurance: `underwriting`, `claims`,
+  `policy-issuance`, `policy-servicing`, `fraud-detection`. Finance: `accounts-payable`,
+  `accounts-receivable`, `close`, `reporting`, `investment-accounting`.
 - `riskLevels`: at least one of `critical`, `high`, `medium`, `low`.
 - `includeAdversarial`: whether to include adversarial evals (prompt injection, jailbreaks and
   similar).
+- `dataSources` (optional, default none): any of `rag`, `mcp`, `direct`. Adds the data access
+  evals for each.
 
 `generate` and `kit` send the file name in `Content-Disposition`, plus `X-Eval-Count`,
 `X-Catalog-Version` and `Cache-Control: no-store`. They are limited to `GENERATE_RATE_LIMIT`

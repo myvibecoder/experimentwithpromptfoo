@@ -144,6 +144,7 @@ function Dashboard({ fileName, a, onReset }: { fileName: string; a: Analysis; on
         {a.hasCatalogMetadata ? <GroupTable title="By risk" groups={a.byRisk} /> : null}
         {a.hasCatalogMetadata ? <GroupTable title="By category" groups={a.byCategory} /> : null}
         {a.hasCatalogMetadata ? <GroupTable title="By use case" groups={a.byUseCase} /> : null}
+        {a.byDataSource.length > 0 ? <GroupTable title="By data source" groups={a.byDataSource} /> : null}
         {a.byProvider.length > 1 ? <GroupTable title="By target" groups={a.byProvider} /> : null}
       </div>
       {a.byStandard.length > 0 ? <GroupTable title="By standard (most failures first)" groups={a.byStandard} wide /> : null}

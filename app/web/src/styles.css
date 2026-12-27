@@ -241,6 +241,9 @@ select:focus-visible,
 .fieldset legend { padding: 0; margin-bottom: 10px; }
 .fieldset-tools { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 
+.domain-group { display: grid; gap: 6px; }
+.domain-group + .domain-group { margin-top: 12px; }
+.group-title { font-size: 12px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted); }
 .domain-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .domain-card {
   display: flex;

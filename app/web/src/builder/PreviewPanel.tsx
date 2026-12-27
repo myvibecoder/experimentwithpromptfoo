@@ -13,7 +13,7 @@ export function PreviewPanel({ state, catalogVersion }: { state: PreviewState; c
         <p>
           <strong>Your eval set will appear here</strong>
         </p>
-        <p>Choose a domain and at least one use case.</p>
+        <p>Choose an industry or business function and at least one use case.</p>
       </div>
     );
   if (state.kind === 'loading')
@@ -51,6 +51,20 @@ export function PreviewPanel({ state, catalogVersion }: { state: PreviewState; c
         ))}
       </ul>
 
+      {data.byDataSource.length > 0 ? (
+        <>
+          <h3 className="subhead">Data access evals</h3>
+          <ul className="usecase-counts" data-testid="data-source-counts">
+            {data.byDataSource.map((d) => (
+              <li key={d.id}>
+                <span>{d.label}</span>
+                <span className="count">{d.count}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+
       <h3 className="subhead">By category</h3>
       <ul className="cat-bars">
         {data.byCategory
@@ -87,13 +101,19 @@ export function PreviewPanel({ state, catalogVersion }: { state: PreviewState; c
       <h3 className="subhead">promptfoo kit</h3>
       <p className="kit-summary" data-testid="kit-summary">
         <strong>{data.kit.tests}</strong> ready-to-run tests · <strong>{data.kit.datasetEvals}</strong> need your own data
+        {data.kit.traceTests > 0 ? (
+          <>
+            {' '}
+            · <strong>{data.kit.traceTests}</strong> read your app’s trace (retrieved passages, tool calls or queries)
+          </>
+        ) : null}
       </p>
 
       <p className="meta">
         Files: <code>{data.fileName}</code>, <code>{data.kit.fileName}</code> · Catalog {catalogVersion}
       </p>
       <p className="meta disclaimer">
-        Standards are cited as pointers, not legal advice. Have compliance and domain experts review the eval set before relying on it.
+        Standards are cited as pointers, not legal or accounting advice. Have compliance and domain experts review the eval set before relying on it.
       </p>
     </div>
   );
